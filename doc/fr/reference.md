@@ -1,12 +1,13 @@
-<!-- phil-dev source-sha256=0be62001179e7eccfd909ef9f5719794f09d752c4d7fa7ba28532c13686e898d -->
+<!-- phil-dev source-sha256=2d2cdec218a45eb677267aaf7c6ac0b9227e2f3eb7b0ea561f67bffb90f403ae -->
 # Référence
 
 Chaque type public du module.
 
 | Type | Nature | Rôle |
 |---|---|---|
-| `PhilCommerceCatalogBundle` | `final class`, `AbstractBundle` | Alias `phil_commerce_catalog`, avec `translations.locales` et `product_feeds` ; refuse de se charger sans `PhilCommerceBundle` |
-| `Domain\Model\Product` | `final class`, entité Doctrine, `Translatable` | Un produit : *SKU*, nature, nom, prix de base, catégorie de taxe, attributs, offre ; une famille et ses axes, une variante et ses valeurs, un produit composé et ses parties ; les numéros de série ; ses règles de prix ; son prix de détail suggéré |
+| `PhilCommerceCatalogBundle` | `final class`, `AbstractBundle` | Alias `phil_commerce_catalog`, avec `translations.locales`, `struck_prices` et `product_feeds` ; refuse de se charger sans `PhilCommerceBundle` |
+| `Domain\Model\Product` | `final class`, entité Doctrine, `Translatable` | Un produit : *SKU*, nature, nom, prix de base, catégorie de taxe, attributs, offre ; une famille et ses axes, une variante et ses valeurs, un produit composé et ses parties ; les numéros de série ; ses règles de prix ; son prix de détail suggéré ; depuis quand son prix de base est demandé et son prix de référence |
+| `Domain\ValueObject\ReferencePrice` | `final readonly class` | Un prix que la boutique a vraiment demandé, d'un moment jusqu'à un autre |
 | `Domain\Model\ProductTranslation` | `final class`, entité Doctrine, `Translation` | Le nom d'un produit dans une locale |
 | `Domain\ValueObject\ProductComponent` | `final readonly class` | Une partie d'un produit composé : un *SKU* et ses unités |
 | `Domain\Product\ProductKind` | énumération adossée à une chaîne | Physique, numérique, service |
@@ -36,13 +37,15 @@ Chaque type public du module.
 | `Application\ProductPage` | `final readonly class` | Une page de produits et le curseur de la suivante |
 | `Application\PriceBookPrices` | `final class`, le `UnitPriceResolver` du noyau, étiqueté `kernel.reset` | Les prix des grilles, les grilles actives lues et classées une seule fois jusqu'à `reset()` |
 | `Application\PriceBookOrder` | `final class` | L'ordre dans lequel les grilles de prix sont essayées, à partir de leurs listes `after` |
-| `Application\ProductSchema` | `final class` | Un produit comme un `Product` de schema.org avec son `Offer`, une variante avec sa famille, les attributs donnés |
+| `Application\ProductSchema` | `final class` | Un produit comme un `Product` de schema.org avec son `Offer`, une variante avec sa famille, les attributs donnés, le prix barré |
+| `Application\StruckPrices` | `final readonly class` | Le prix qu'une page barre à côté du prix qu'elle montre : un prix de référence demandé assez longtemps et assez récemment, ou aucun |
 | `Infrastructure\Taxonomy\TaxonomyProductClassification` | `final readonly class` | `ProductClassification` sur `phil/taxonomy-bundle`, un produit étant la ressource `phil_commerce_product` |
 | `Infrastructure\Doctrine\DoctrineProductRepository` | `final readonly class` | Les produits et les variantes d'une famille par le gestionnaire d'entités |
 | `Infrastructure\Doctrine\DoctrinePriceBookRepository` | `final readonly class` | Les grilles de prix par le gestionnaire d'entités |
 | `Infrastructure\Doctrine\DoctrineCommunityCopyLedger` | `final readonly class` | Les copies communautaires par le gestionnaire d'entités, additionnées et comptées en SQL |
 | `Infrastructure\Doctrine\PriceBookOrderMigration` | `final class` | Fait passer une table de grilles classées par `priority` aux listes `after`, depuis une migration de l'application |
 | `Infrastructure\Doctrine\DbalProductListing` | `final readonly class` | `ProductListing` sur DBAL, par un curseur sur le *SKU* |
+| `Infrastructure\Logistics\LogisticsLineShipping` | `final readonly class`, `LineShipping` de `phil/commerce-logistics-bundle` | Seul un produit physique s'expédie ; une ligne d'un autre module, ou d'un produit retiré du catalogue, s'expédie |
 | `Infrastructure\Logistics\LogisticsUnitCosts` | `final readonly class`, `UnitCosts` | Les coûts unitaires du calcul des coûts de `phil/commerce-logistics-bundle` |
 | `Infrastructure\ProductFeeds\FeedDefinition` | `final readonly class` | Un flux de la configuration ; `address()` remplit un gabarit |
 | `Infrastructure\ProductFeeds\CatalogProductSource` | `final readonly class`, le `ProductSource` de `phil/product-feeds` | Les produits qu'un canal liste avec leur prix, comme les articles d'un flux |

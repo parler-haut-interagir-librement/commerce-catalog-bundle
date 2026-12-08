@@ -4,8 +4,9 @@ Every public type of the module.
 
 | Type | Kind | Role |
 |---|---|---|
-| `PhilCommerceCatalogBundle` | `final class`, `AbstractBundle` | Alias `phil_commerce_catalog`, with `translations.locales` and `product_feeds`; refuses to load without `PhilCommerceBundle` |
-| `Domain\Model\Product` | `final class`, Doctrine entity, `Translatable` | A product: SKU, kind, name, base price, tax category, attributes, offer; a family and its axes, a variant and its values, a composite and its parts; serial numbers; its price rules; its suggested retail price |
+| `PhilCommerceCatalogBundle` | `final class`, `AbstractBundle` | Alias `phil_commerce_catalog`, with `translations.locales`, `struck_prices` and `product_feeds`; refuses to load without `PhilCommerceBundle` |
+| `Domain\Model\Product` | `final class`, Doctrine entity, `Translatable` | A product: SKU, kind, name, base price, tax category, attributes, offer; a family and its axes, a variant and its values, a composite and its parts; serial numbers; its price rules; its suggested retail price; since when its base price is charged and its reference price |
+| `Domain\ValueObject\ReferencePrice` | `final readonly class` | A price the shop actually charged, from a moment until another |
 | `Domain\Model\ProductTranslation` | `final class`, Doctrine entity, `Translation` | A product's name in one locale |
 | `Domain\ValueObject\ProductComponent` | `final readonly class` | A part of a composite product: a SKU and its units |
 | `Domain\Product\ProductKind` | string-backed enum | Physical, digital, service |
@@ -35,13 +36,15 @@ Every public type of the module.
 | `Application\ProductPage` | `final readonly class` | A page of products and the cursor of the next |
 | `Application\PriceBookPrices` | `final class`, the core's `UnitPriceResolver`, tagged `kernel.reset` | The price books' prices, the active books read and ordered once until `reset()` |
 | `Application\PriceBookOrder` | `final class` | The order price books are tried in, from their `after` lists |
-| `Application\ProductSchema` | `final class` | A product as a schema.org `Product` with its `Offer`, a variant with its family, the attributes given |
+| `Application\ProductSchema` | `final class` | A product as a schema.org `Product` with its `Offer`, a variant with its family, the attributes given, the price struck through |
+| `Application\StruckPrices` | `final readonly class` | The price a page strikes through beside the price it shows: a reference price charged long enough and recently enough, or none |
 | `Infrastructure\Taxonomy\TaxonomyProductClassification` | `final readonly class` | `ProductClassification` on `phil/taxonomy-bundle`, a product being the resource `phil_commerce_product` |
 | `Infrastructure\Doctrine\DoctrineProductRepository` | `final readonly class` | Products and the variants of a family through the entity manager |
 | `Infrastructure\Doctrine\DoctrinePriceBookRepository` | `final readonly class` | Price books through the entity manager |
 | `Infrastructure\Doctrine\DoctrineCommunityCopyLedger` | `final readonly class` | Community copies through the entity manager, summed and counted in SQL |
 | `Infrastructure\Doctrine\PriceBookOrderMigration` | `final class` | Moves a table of books ordered by `priority` to `after` lists, from an application's migration |
 | `Infrastructure\Doctrine\DbalProductListing` | `final readonly class` | `ProductListing` on DBAL, by a cursor on the SKU |
+| `Infrastructure\Logistics\LogisticsLineShipping` | `final readonly class`, `LineShipping` of `phil/commerce-logistics-bundle` | Only a physical product ships; a line of another module, or of a product no longer in the catalogue, ships |
 | `Infrastructure\Logistics\LogisticsUnitCosts` | `final readonly class`, `UnitCosts` | The unit costs of `phil/commerce-logistics-bundle`'s costing |
 | `Infrastructure\ProductFeeds\FeedDefinition` | `final readonly class` | One feed of the configuration; `address()` fills a template |
 | `Infrastructure\ProductFeeds\CatalogProductSource` | `final readonly class`, the `ProductSource` of `phil/product-feeds` | The products a channel lists with their price, as the items of a feed |
