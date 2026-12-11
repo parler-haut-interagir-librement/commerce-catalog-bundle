@@ -6,7 +6,7 @@ Every public type of the module.
 |---|---|---|
 | `PhilCommerceCatalogBundle` | `final class`, `AbstractBundle` | Alias `phil_commerce_catalog`, with `translations.locales`, `struck_prices` and `product_feeds`; refuses to load without `PhilCommerceBundle` |
 | `Domain\Model\Product` | `final class`, Doctrine entity, `Translatable` | A product: SKU, kind, name, base price, tax category, attributes, offer; a family and its axes, a variant and its values, a composite and its parts; serial numbers; its price rules; its suggested retail price; since when its base price is charged and its reference price |
-| `Domain\ValueObject\ReferencePrice` | `final readonly class` | A price the shop actually charged, from a moment until another |
+| `Domain\ValueObject\ReferencePrice` | `final readonly class` | A price the shop actually charged, from a moment until another; `baseUntil()`, a base price until a reduction started |
 | `Domain\Model\ProductTranslation` | `final class`, Doctrine entity, `Translation` | A product's name in one locale |
 | `Domain\ValueObject\ProductComponent` | `final readonly class` | A part of a composite product: a SKU and its units |
 | `Domain\Product\ProductKind` | string-backed enum | Physical, digital, service |
@@ -20,7 +20,7 @@ Every public type of the module.
 | `Domain\Repository\PriceBookRepository` | interface | Finds and stores price books; the active ones by code |
 | `Application\Contract\CommunityCopyLedger` | interface | Keeps the funding and the claims of community copies, and locks a product for a claim |
 | `Application\ProductSellables` | `final readonly class`, the core's `SellableResolver` | Products sold under the type `product`, described in the buyer's locale; families never |
-| `Application\ProductVariants` | `final readonly class` | A family's variants: created, found by their values, the choices they offer, their attributes with the family's, what the family passes down, their range of prices |
+| `Application\ProductVariants` | `final readonly class` | A family's variants: created, found by their values, the choices they offer, their attributes with the family's, what the family passes down, their range of prices, the combinations still missing |
 | `Application\PriceRuleSellables` | `final readonly class`, the core's `SellableResolver` and `SellableOptions` | A price the buyer chose, under `pay_what_you_want`, as the amount option `price`, and a community copy, under `community_copy` |
 | `Application\CommunityCopies` | `final readonly class`, a listener of the core's `OrderPurchased` | Community copies funded by paid orders, counted and claimed |
 | `Application\CompositeProducts` | `final readonly class` | Composite products: their parts checked, and read from an order line |
@@ -32,7 +32,7 @@ Every public type of the module.
 | `Application\Contract\ProductListing` | interface | The products a channel shows, page by page |
 | `Application\Contract\ProductCosts` | interface | What one unit of a product costs the shop |
 | `Application\Contract\UnitCosts` | interface | What one unit of a SKU costs, from whatever values the stock |
-| `Application\ListedProduct` | `final readonly class` | A product as a list shows it, read without its entity; `isFamily()`, `value()`, `named()` |
+| `Application\ListedProduct` | `final readonly class` | A product as a list shows it, read without its entity, with what a struck price reads (`pricedSince`, `referencePrice`); `isFamily()`, `value()`, `named()`, `basePriceUntil()` |
 | `Application\ProductPage` | `final readonly class` | A page of products and the cursor of the next |
 | `Application\PriceBookPrices` | `final class`, the core's `UnitPriceResolver`, tagged `kernel.reset` | The price books' prices, the active books read and ordered once until `reset()` |
 | `Application\PriceBookOrder` | `final class` | The order price books are tried in, from their `after` lists |
@@ -46,6 +46,9 @@ Every public type of the module.
 | `Infrastructure\Doctrine\DbalProductListing` | `final readonly class` | `ProductListing` on DBAL, by a cursor on the SKU |
 | `Infrastructure\Logistics\LogisticsLineShipping` | `final readonly class`, `LineShipping` of `phil/commerce-logistics-bundle` | Only a physical product ships; a line of another module, or of a product no longer in the catalogue, ships |
 | `Infrastructure\Logistics\LogisticsUnitCosts` | `final readonly class`, `UnitCosts` | The unit costs of `phil/commerce-logistics-bundle`'s costing |
+| `Infrastructure\QuickOrder\DbalGtinIndex` | `final readonly class`, `GtinIndex` of `phil/commerce-quick-order-bundle` | The products by the GTINs of their attributes, in `phil_commerce_catalog_gtin`; `index()`, `forget()`, `rebuild()` |
+| `Infrastructure\QuickOrder\GtinIndexListener` | `final readonly class`, a Doctrine listener | Keeps the index in step with the products the ORM writes, and adds its table to the schema |
+| `Infrastructure\QuickOrder\RebuildGtinIndexCommand` | `final readonly class`, an invokable command | `phil:commerce-catalog:rebuild-gtin-index` |
 | `Infrastructure\ProductFeeds\FeedDefinition` | `final readonly class` | One feed of the configuration; `address()` fills a template |
 | `Infrastructure\ProductFeeds\CatalogProductSource` | `final readonly class`, the `ProductSource` of `phil/product-feeds` | The products a channel lists with their price, as the items of a feed |
 | `Infrastructure\ProductFeeds\ProductFeeds` | `final readonly class` | Publishes the feeds of the configuration by name; `names()`, `definition()`, `publish()` |

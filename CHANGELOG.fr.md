@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=fef9d0a6e078c45cf9f0d591cd08a952aec87a73d8ddfc088806f35dc22844ff -->
+<!-- phil-dev source-sha256=871113d6bd9abaaa51bfb7c9813e1e55df5b1d674ef9aa0465af978424bd8dae -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -7,9 +7,34 @@ Tous les changements notables de `phil/commerce-catalog-bundle` sont consignés 
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
 
-## Non publié
+## 0.1.5-alpha - 2026-12-11
 
-La prochaine version est la 0.1.4-alpha.
+### Ajouté
+
+- L'index des GTIN de `phil/commerce-quick-order-bundle`, quand l'application l'enregistre : `DbalGtinIndex` garde les
+  GTIN, UPC, EAN et ISBN des attributs des produits par leurs quatorze chiffres dans la table
+  `phil_commerce_catalog_gtin`, de sorte qu'un code imprimé de l'une ou l'autre façon trouve les mêmes produits en une
+  lecture indexée, et il est le service `GtinIndex` de la commande rapide. `GtinIndexListener` le tient à jour des
+  produits que l'ORM persiste, modifie et retire, et ajoute la table au schéma de l'ORM : générez la migration avec
+  `doctrine:migrations:diff`. La commande `phil:commerce-catalog:rebuild-gtin-index` le remplit à partir des produits
+  déjà enregistrés. L'option `quick_order.gtin_attributes` nomme les attributs lus, `gtin` par défaut ; une valeur qui
+  n'est ni un GTIN ni un ISBN est laissée de côté. L'index est testé sur SQLite, MySQL 8 et PostgreSQL 17, des SKU qui ne
+  diffèrent que par la casse distingués sur chacun.
+- Les prix barrés dans les listes : `ListedProduct` porte `pricedSince` et `referencePrice`, que `DbalProductListing`
+  lit dans la même rangée, et `basePriceUntil()` ; `StruckPrices::of()` prend un `ListedProduct` comme un `Product`, et
+  barre à côté de lui le prix qu'il barrerait à côté du produit, sans charger l'entité. `ReferencePrice::baseUntil()`
+  est la règle que les deux partagent.
+- `ProductVariants::missingCombinations()` : les combinaisons de valeurs qu'aucune variante d'une famille n'a encore,
+  retirées comprises, pour un formulaire qui ne crée que les variantes manquantes. Elle croise les valeurs données pour
+  chaque axe, ou celles des variantes encore vendues pour un axe omis, et liste au plus 1 000 combinaisons
+  (`MAX_COMBINATIONS`).
+
+### Modifié
+
+- Exige `phil/doctrine-behaviours` 0.4.0-alpha, publiée en même temps que cette version ; les versions antérieures ne
+  sont plus acceptées.
+
+## 0.1.4-alpha - 2026-12-08
 
 ### Sécurité
 

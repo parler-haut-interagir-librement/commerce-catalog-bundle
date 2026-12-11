@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=2d2cdec218a45eb677267aaf7c6ac0b9227e2f3eb7b0ea561f67bffb90f403ae -->
+<!-- phil-dev source-sha256=3d17e6c1f701992c0ecf0469abd56835e674c1bef82559f92b931dfa5f00bc93 -->
 # Référence
 
 Chaque type public du module.
@@ -7,7 +7,7 @@ Chaque type public du module.
 |---|---|---|
 | `PhilCommerceCatalogBundle` | `final class`, `AbstractBundle` | Alias `phil_commerce_catalog`, avec `translations.locales`, `struck_prices` et `product_feeds` ; refuse de se charger sans `PhilCommerceBundle` |
 | `Domain\Model\Product` | `final class`, entité Doctrine, `Translatable` | Un produit : *SKU*, nature, nom, prix de base, catégorie de taxe, attributs, offre ; une famille et ses axes, une variante et ses valeurs, un produit composé et ses parties ; les numéros de série ; ses règles de prix ; son prix de détail suggéré ; depuis quand son prix de base est demandé et son prix de référence |
-| `Domain\ValueObject\ReferencePrice` | `final readonly class` | Un prix que la boutique a vraiment demandé, d'un moment jusqu'à un autre |
+| `Domain\ValueObject\ReferencePrice` | `final readonly class` | Un prix que la boutique a vraiment demandé, d'un moment jusqu'à un autre ; `baseUntil()`, un prix de base jusqu'au début d'une réduction |
 | `Domain\Model\ProductTranslation` | `final class`, entité Doctrine, `Translation` | Le nom d'un produit dans une locale |
 | `Domain\ValueObject\ProductComponent` | `final readonly class` | Une partie d'un produit composé : un *SKU* et ses unités |
 | `Domain\Product\ProductKind` | énumération adossée à une chaîne | Physique, numérique, service |
@@ -21,7 +21,7 @@ Chaque type public du module.
 | `Domain\Repository\PriceBookRepository` | interface | Trouve et stocke les grilles de prix ; les grilles actives par code |
 | `Application\Contract\CommunityCopyLedger` | interface | Tient le financement et les réclamations des copies communautaires, et verrouille un produit pour une réclamation |
 | `Application\ProductSellables` | `final readonly class`, le `SellableResolver` du noyau | Les produits vendus sous le type `product`, décrits dans la locale de l'acheteur ; les familles jamais |
-| `Application\ProductVariants` | `final readonly class` | Les variantes d'une famille : créées, trouvées par leurs valeurs, les choix qu'elles offrent, leurs attributs avec ceux de la famille, ce que la famille transmet, leur fourchette de prix |
+| `Application\ProductVariants` | `final readonly class` | Les variantes d'une famille : créées, trouvées par leurs valeurs, les choix qu'elles offrent, leurs attributs avec ceux de la famille, ce que la famille transmet, leur fourchette de prix, les combinaisons qui manquent encore |
 | `Application\PriceRuleSellables` | `final readonly class`, le `SellableResolver` et le `SellableOptions` du noyau | Un prix choisi par l'acheteur, sous `pay_what_you_want`, comme option de montant `price`, et une copie communautaire, sous `community_copy` |
 | `Application\CommunityCopies` | `final readonly class`, un écouteur de `OrderPurchased` du noyau | Les copies communautaires financées par les commandes payées, comptées et réclamées |
 | `Application\CompositeProducts` | `final readonly class` | Les produits composés : leurs parties vérifiées, et lues dans une ligne de commande |
@@ -33,7 +33,7 @@ Chaque type public du module.
 | `Application\Contract\ProductListing` | interface | Les produits qu'un canal montre, page par page |
 | `Application\Contract\ProductCosts` | interface | Ce que coûte à la boutique une unité d'un produit |
 | `Application\Contract\UnitCosts` | interface | Ce que coûte une unité d'un *SKU*, d'après les valeurs que donne le stock |
-| `Application\ListedProduct` | `final readonly class` | Un produit comme le montre une liste, lu sans son entité ; `isFamily()`, `value()`, `named()` |
+| `Application\ListedProduct` | `final readonly class` | Un produit comme le montre une liste, lu sans son entité, avec ce que lit un prix barré (`pricedSince`, `referencePrice`) ; `isFamily()`, `value()`, `named()`, `basePriceUntil()` |
 | `Application\ProductPage` | `final readonly class` | Une page de produits et le curseur de la suivante |
 | `Application\PriceBookPrices` | `final class`, le `UnitPriceResolver` du noyau, étiqueté `kernel.reset` | Les prix des grilles, les grilles actives lues et classées une seule fois jusqu'à `reset()` |
 | `Application\PriceBookOrder` | `final class` | L'ordre dans lequel les grilles de prix sont essayées, à partir de leurs listes `after` |
@@ -47,6 +47,9 @@ Chaque type public du module.
 | `Infrastructure\Doctrine\DbalProductListing` | `final readonly class` | `ProductListing` sur DBAL, par un curseur sur le *SKU* |
 | `Infrastructure\Logistics\LogisticsLineShipping` | `final readonly class`, `LineShipping` de `phil/commerce-logistics-bundle` | Seul un produit physique s'expédie ; une ligne d'un autre module, ou d'un produit retiré du catalogue, s'expédie |
 | `Infrastructure\Logistics\LogisticsUnitCosts` | `final readonly class`, `UnitCosts` | Les coûts unitaires du calcul des coûts de `phil/commerce-logistics-bundle` |
+| `Infrastructure\QuickOrder\DbalGtinIndex` | `final readonly class`, `GtinIndex` de `phil/commerce-quick-order-bundle` | Les produits par les GTIN de leurs attributs, dans `phil_commerce_catalog_gtin` ; `index()`, `forget()`, `rebuild()` |
+| `Infrastructure\QuickOrder\GtinIndexListener` | `final readonly class`, un écouteur Doctrine | Tient l'index à jour des produits que l'ORM écrit, et ajoute sa table au schéma |
+| `Infrastructure\QuickOrder\RebuildGtinIndexCommand` | `final readonly class`, une commande invocable | `phil:commerce-catalog:rebuild-gtin-index` |
 | `Infrastructure\ProductFeeds\FeedDefinition` | `final readonly class` | Un flux de la configuration ; `address()` remplit un gabarit |
 | `Infrastructure\ProductFeeds\CatalogProductSource` | `final readonly class`, le `ProductSource` de `phil/product-feeds` | Les produits qu'un canal liste avec leur prix, comme les articles d'un flux |
 | `Infrastructure\ProductFeeds\ProductFeeds` | `final readonly class` | Publie les flux de la configuration par nom ; `names()`, `definition()`, `publish()` |

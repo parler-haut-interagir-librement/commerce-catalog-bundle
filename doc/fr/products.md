@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=0f167e3cfe33e0df68a7fe08f41398294ffb5763b7655c5a313b16001f625093 -->
+<!-- phil-dev source-sha256=288b593bb2c40f1f8feaa9208fa8ec29fb94b85762db846d68cd1d408d500cc9 -->
 # Produits
 
 Un produit est nommé par son *SKU* (unité de gestion de stock, ou *UGS*) et vendu au noyau sous le type de référence
@@ -87,6 +87,7 @@ $page = $listing->page('web', after: null, limit: 50, locale: 'fr');
 
 foreach ($page->products as $product) { // ListedProduct
     // $product->sku, ->name, ->price, ->offer, ->value('colour')
+    $struck = $struckPrices->of($product, $product->price, $clock->now()); // a price actually charged, or null
 }
 
 $next = $listing->page('web', after: $page->next, limit: 50, locale: 'fr'); // none once $page->next is null
@@ -105,7 +106,9 @@ Un produit est listé quand il est actif, dans la sélection du canal, et que ni
 avec le plus strict des deux niveaux. Les produits actifs qui ne sont pas cachés sont lus par lots de la taille de la
 page, et la sélection, gardée en JSON, est vérifiée sur chaque rangée ; une page lit dix lots au plus, si bien qu'un
 canal qui vend peu de produits parmi beaucoup peut obtenir une page courte, dont le curseur se lit quand même. Les noms
-d'une page arrivent en une seule requête.
+d'une page arrivent en une seule requête. Chaque produit porte, depuis sa rangée, depuis quand son prix de base est
+demandé et son prix de référence : `StruckPrices` barre à côté de lui le prix qu'il barrerait à côté de l'entité
+([struck-prices.md](struck-prices.md)).
 
 Un produit est retiré plutôt que supprimé, pour que les commandes et les reçus qui le nomment gardent leur sens.
 
@@ -145,6 +148,29 @@ lisez-la d'abord avec `doctrine:schema:update --dump-sql`.
 
 Le nom d'un produit dans les autres locales est une rangée de `phil_commerce_catalog_product_translation` par locale :
 voyez [Noms et classement](names-and-classification.md).
+
+## Trouver un produit par son code-barres
+
+Quand `phil/commerce-quick-order-bundle` est enregistré, un acheteur colle ou lit le GTIN, l'UPC, l'EAN ou l'ISBN
+imprimé sur un produit. `DbalGtinIndex` garde ceux des attributs que nomme `quick_order.gtin_attributes` — `gtin` par
+défaut — dans `phil_commerce_catalog_gtin`, une rangée par code et par produit :
+
+| Colonne | Type | Contient |
+|---|---|---|
+| `gtin` | `CHAR(14)`, clé primaire avec `sku` | Le code en quatorze chiffres, de sorte qu'un EAN-13, son UPC-A et l'ISBN imprimé comme lui soient un seul code |
+| `sku` | `VARCHAR(64)`, indexé, `utf8mb4_bin` sur MySQL | Le SKU du produit |
+
+`GtinIndexListener` réécrit les rangées d'un produit dans le *flush* qui le persiste ou le modifie, et les retire avec le
+produit ; une valeur qui n'est ni un GTIN ni un ISBN est laissée de côté, et un code peut nommer plusieurs produits,
+parmi lesquels l'acheteur choisit alors. L'écouteur ajoute la table au schéma de l'ORM : générez la migration avec
+`doctrine:migrations:diff`, puis remplissez-la une fois à partir des produits déjà enregistrés, et de nouveau après
+avoir changé les attributs :
+
+```bash
+php bin/console phil:commerce-catalog:rebuild-gtin-index
+```
+
+Un produit écrit dans la table sans l'ORM — une importation en SQL — est indexé par la même commande.
 
 ## schema.org
 
