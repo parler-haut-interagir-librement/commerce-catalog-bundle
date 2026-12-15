@@ -14,24 +14,36 @@ use Phil\CommerceBundle\Domain\Channel\Visibility;
 use Phil\CommerceBundle\Domain\Event\OrderPurchased;
 use Phil\CommerceBundle\Domain\Exception\UnknownSellable;
 use Phil\CommerceBundle\Domain\Model\Order;
+use Phil\CommerceBundle\Domain\Order\CartIssueKind;
 use Phil\CommerceBundle\Domain\Repository\OrderRepository;
+use Phil\CommerceBundle\Domain\ValueObject\CartIssue;
 use Phil\CommerceBundle\Domain\ValueObject\OrderLine;
 use Phil\CommerceBundle\Domain\ValueObject\PricingContext;
+use Phil\CommerceBundle\Domain\ValueObject\Sellable;
 use Phil\CommerceBundle\Domain\ValueObject\SellableReference;
 use Phil\CommerceCatalogBundle\Application\CommunityCopies;
 use Phil\CommerceCatalogBundle\Application\CompositeProducts;
 use Phil\CommerceCatalogBundle\Application\Contract\CommunityCopyLedger;
+use Phil\CommerceCatalogBundle\Application\PriceRulePreview;
 use Phil\CommerceCatalogBundle\Application\PriceRuleSellables;
+use Phil\CommerceCatalogBundle\Application\ProductAccess;
 use Phil\CommerceCatalogBundle\Application\ProductTexts;
+use Phil\CommerceCatalogBundle\Application\ProductTypeChecks;
 use Phil\CommerceCatalogBundle\Application\ProductVariants;
+use Phil\CommerceCatalogBundle\Application\Rules\RuledChoices;
+use Phil\CommerceCatalogBundle\Application\Rules\SaleConditions;
+use Phil\CommerceCatalogBundle\Application\Rules\SaleFacts;
 use Phil\CommerceCatalogBundle\Domain\Model\CommunityCopyClaim;
 use Phil\CommerceCatalogBundle\Domain\Model\PriceBook;
 use Phil\CommerceCatalogBundle\Domain\Model\Product;
+use Phil\CommerceCatalogBundle\Domain\Product\InheritedField;
 use Phil\CommerceCatalogBundle\Domain\Product\ProductKind;
 use Phil\CommerceCatalogBundle\Domain\Repository\PriceBookRepository;
 use Phil\CommerceCatalogBundle\Domain\Repository\ProductRepository;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\Audience;
 use Phil\CommerceCatalogBundle\Domain\ValueObject\PriceTier;
 use Phil\CommerceCatalogBundle\Domain\ValueObject\ProductComponent;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\Shopper;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DoctrineCommunityCopyLedger;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DoctrinePriceBookRepository;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DoctrineProductRepository;
@@ -131,6 +143,48 @@ final class CatalogFlowTest extends KernelTestCase
     /**
      * The active price books only, by code; their `after` lists are read back as they were stored.
      */
+    public function testABookRuleIsStoredAndNarrowsThePriceAndThePreview(): void
+    {
+        $entityManager = $this->service('doctrine.orm.entity_manager', EntityManagerInterface::class);
+        $books = $this->service(PriceBookRepository::class, PriceBookRepository::class);
+        $conditions = $this->service(SaleConditions::class, SaleConditions::class);
+        $bulk = PriceBook::create('bulk', 'Bulk', Currency::of('CAD'));
+        $bulk->setPrice(PriceTier::of('DICE', 1, Money::of(1_200, Currency::of('CAD'))));
+        $bulk->restrictTo($conditions->canonical('{"version": 1, "condition": {"type": "fact.compare", "operands": {"fact": "quantity", "operator": "gte", "value": 10}}}'));
+
+        $books->add($bulk);
+
+        $entityManager->flush();
+        $entityManager->clear();
+
+        self::assertSame($bulk->rule(), $books->find('bulk')?->rule());
+
+        $modifier = $this->service(OrderModifier::class, OrderModifier::class);
+        $order = Order::open('B', Currency::of('CAD'));
+        $modifier->add($order, SellableReference::of('product', 'DICE'), 10, PricingContext::of(10, new DateTimeImmutable()));
+        self::assertSame(12_000, $order->total()->minorUnits);
+
+        // The proposal is a book apart: the managed one, changed in place, would already price as changed.
+        $withdrawn = PriceBook::create('bulk', 'Bulk', Currency::of('CAD'));
+        $withdrawn->withdraw();
+
+        $dice = Sellable::of(SellableReference::of('product', 'DICE'), 'Dice', Money::of(2_000, Currency::of('CAD')), 'goods');
+        $rows = $this->service(PriceRulePreview::class, PriceRulePreview::class)->compare($withdrawn, [[$dice, PricingContext::of(10, new DateTimeImmutable())]]);
+        self::assertSame([1_200, 2_000], [$rows[0]['before']->minorUnits, $rows[0]['after']->minorUnits]);
+    }
+
+    public function testPaymentAndDeliveryMethodsFollowTheirConditions(): void
+    {
+        $payments = $this->service(PhilCommerceCatalogBundle::PAYMENT_CHOICES, RuledChoices::class);
+        $deliveries = $this->service(PhilCommerceCatalogBundle::DELIVERY_CHOICES, RuledChoices::class);
+        $now = new DateTimeImmutable();
+
+        self::assertSame(['card'], $payments->eligible(['card', 'invoice'], SaleFacts::of($now, 'retail')));
+        self::assertSame(['card', 'invoice'], $payments->eligible(['card', 'invoice'], SaleFacts::of($now, 'wholesale')));
+        self::assertTrue($deliveries->allows('pickup', SaleFacts::of($now, country: 'ca')));
+        self::assertFalse($deliveries->allows('pickup', SaleFacts::of($now, country: 'FR')));
+    }
+
     public function testTheActiveBooksComeByCode(): void
     {
         $entityManager = $this->service('doctrine.orm.entity_manager', EntityManagerInterface::class);
@@ -190,6 +244,56 @@ final class CatalogFlowTest extends KernelTestCase
     }
 
     /**
+     * A family on two levels, its sub-families and its variants stored and read back with what each inherits, and
+     * checked against the type of custom fields its family names.
+     */
+    public function testAFamilyOnTwoLevelsIsStoredAndTyped(): void
+    {
+        $entityManager = $this->service('doctrine.orm.entity_manager', EntityManagerInterface::class);
+        $products = $this->service(ProductRepository::class, ProductRepository::class);
+        $variants = $this->service(ProductVariants::class, ProductVariants::class);
+        $tee = Product::create('TEE', ProductKind::Physical, 'T-shirt', Money::of(2_500, Currency::of('CAD')), 'goods');
+        $tee->defineAxes(['colour', 'size'], ['colour']);
+        $tee->defineProperties(['cut']);
+        $tee->assignType('shirt');
+        $tee->describe('cut', 'boxy');
+
+        $products->add($tee);
+        $variants->createSubFamily($tee, 'TEE-BLACK', ['colour' => 'black'], Money::of(2_800, Currency::of('CAD')));
+        $entityManager->flush();
+        $medium = $variants->create($tee, 'TEE-BLACK-M', ['colour' => 'black', 'size' => 'M']);
+        $medium->keepOwn(InheritedField::TaxCategory);
+        $medium->describe('gtin', '0012345678905');
+
+        $entityManager->flush();
+        $entityManager->clear();
+
+        $tee = $products->find('TEE') ?? self::fail('No family.');
+        $medium = $products->find('TEE-BLACK-M') ?? self::fail('No variant.');
+        self::assertSame([['colour'], ['cut'], 'shirt'], [$tee->firstLevelAxes(), $tee->properties(), $tee->type()]);
+        self::assertTrue($products->find('TEE-BLACK')?->isSubFamily());
+        self::assertSame(['TEE-BLACK', [InheritedField::TaxCategory], 'T-shirt — black / M', 2_800], [$medium->subFamilySku(), $medium->ownFields(), $medium->name(), $medium->price->minorUnits]);
+        self::assertSame(['cut' => 'boxy'], $variants->propertiesOf($medium));
+
+        $checks = $this->service(ProductTypeChecks::class, ProductTypeChecks::class);
+        self::assertSame([], $checks->problemsOf($medium));
+        self::assertSame(['gtin' => 'required'], $checks->problemsOf($tee));
+
+        $tee->classify('clothing');
+        $tee->rename('Tee');
+        self::assertSame(['TEE-BLACK', 'TEE-BLACK-M'], array_map(static fn (Product $product): string => $product->sku, $variants->cascade($tee)));
+        self::assertSame(['Tee — black / M', 'goods'], [$medium->name(), $medium->taxCategory()]);
+
+        $modifier = $this->service(OrderModifier::class, OrderModifier::class);
+        $order = Order::open('T', Currency::of('CAD'));
+        $modifier->add($order, SellableReference::of('product', 'TEE-BLACK-M'), 1, PricingContext::of(1, new DateTimeImmutable()));
+        self::assertSame(2_800, $order->total()->minorUnits);
+
+        $this->expectException(UnknownSellable::class);
+        $modifier->add($order, SellableReference::of('product', 'TEE-BLACK'), 1, PricingContext::of(1, new DateTimeImmutable()));
+    }
+
+    /**
      * A product's name in the buyer's locale describes its line.
      */
     public function testANameIsTranslated(): void
@@ -211,6 +315,34 @@ final class CatalogFlowTest extends KernelTestCase
         $order = Order::open('T', Currency::of('CAD'));
         $this->service(OrderModifier::class, OrderModifier::class)->add($order, SellableReference::of('product', 'DICE'), 1, PricingContext::of(1, new DateTimeImmutable()));
         self::assertSame('Dice set', $order->lines()[0]->description);
+    }
+
+    /**
+     * A sale reserved to a club: the cart's review, which the core runs before placing, keeps an issue on the line of a
+     * buyer outside the club, and none once the order is the club's.
+     */
+    public function testAReservedSaleIsPlacedByItsAudienceOnly(): void
+    {
+        $entityManager = $this->service('doctrine.orm.entity_manager', EntityManagerInterface::class);
+        $dice = $this->service(ProductRepository::class, ProductRepository::class)->find('DICE');
+        self::assertNotNull($dice);
+        $dice->reserveFor(Audience::of(['club']));
+        $entityManager->flush();
+        $entityManager->clear();
+
+        $dice = $this->service(ProductRepository::class, ProductRepository::class)->find('DICE');
+        self::assertNotNull($dice);
+        $access = $this->service(ProductAccess::class, ProductAccess::class);
+        self::assertEquals(Offer::hidden(), $access->offerTo($dice, null, Shopper::guest()));
+        self::assertEquals(Offer::full(), $access->offerTo($dice, null, Shopper::guest()->joining(['club'])));
+
+        $modifier = $this->service(OrderModifier::class, OrderModifier::class);
+        $order = Order::open('C', Currency::of('CAD'));
+        $modifier->add($order, SellableReference::of('product', 'DICE'), 1, PricingContext::of(1, new DateTimeImmutable()));
+        self::assertSame([CartIssueKind::Unavailable], array_map(static fn (CartIssue $issue): CartIssueKind => $issue->kind, $modifier->review($order, new DateTimeImmutable())));
+
+        $modifier->changeAudience($order, null, 'club', PricingContext::of(1, new DateTimeImmutable()));
+        self::assertSame([], $modifier->review($order, new DateTimeImmutable()));
     }
 
     public function testTheCatalogIsReadBackAndPricesOrders(): void

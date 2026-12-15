@@ -15,16 +15,22 @@ use Phil\CommerceCatalogBundle\Application\Contract\CommunityCopyLedger;
 use Phil\CommerceCatalogBundle\Application\Contract\ProductClassification;
 use Phil\CommerceCatalogBundle\Application\Contract\ProductCosts;
 use Phil\CommerceCatalogBundle\Application\Contract\ProductListing;
+use Phil\CommerceCatalogBundle\Application\Contract\ProductTypes;
+use Phil\CommerceCatalogBundle\Application\Contract\ShopperListing;
 use Phil\CommerceCatalogBundle\Application\Contract\UnitCosts;
 use Phil\CommerceCatalogBundle\Application\PriceBookPrices;
 use Phil\CommerceCatalogBundle\Application\PriceRuleSellables;
+use Phil\CommerceCatalogBundle\Application\ProductAccess;
 use Phil\CommerceCatalogBundle\Application\ProductAvailability;
 use Phil\CommerceCatalogBundle\Application\ProductSellables;
 use Phil\CommerceCatalogBundle\Application\ProductTexts;
+use Phil\CommerceCatalogBundle\Application\ProductTypeChecks;
 use Phil\CommerceCatalogBundle\Application\ProductVariants;
+use Phil\CommerceCatalogBundle\Application\ReservedSales;
 use Phil\CommerceCatalogBundle\Application\StruckPrices;
 use Phil\CommerceCatalogBundle\Domain\Repository\PriceBookRepository;
 use Phil\CommerceCatalogBundle\Domain\Repository\ProductRepository;
+use Phil\CommerceCatalogBundle\Infrastructure\CustomFields\CustomFieldsProductTypes;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DbalProductListing;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DoctrineCommunityCopyLedger;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DoctrinePriceBookRepository;
@@ -40,18 +46,25 @@ use Phil\CommerceCatalogBundle\Infrastructure\ProductFeeds\PublishProductFeedHan
 use Phil\CommerceCatalogBundle\Infrastructure\QuickOrder\DbalGtinIndex;
 use Phil\CommerceCatalogBundle\Infrastructure\QuickOrder\GtinIndexListener;
 use Phil\CommerceCatalogBundle\Infrastructure\QuickOrder\RebuildGtinIndexCommand;
+use Phil\CommerceCatalogBundle\Infrastructure\Redirects\WithdrawalListener;
+use Phil\CommerceCatalogBundle\Infrastructure\Redirects\WithdrawnProductRedirects;
 use Phil\CommerceCatalogBundle\Infrastructure\Taxonomy\TaxonomyProductClassification;
 use Phil\CommerceCatalogBundle\PhilCommerceCatalogBundle;
 use Phil\CommerceLogisticsBundle\Application\Contract\InventoryValuation;
 use Phil\CommerceLogisticsBundle\PhilCommerceLogisticsBundle;
 use Phil\CommerceQuickOrderBundle\Application\Port\GtinIndex;
 use Phil\CommerceQuickOrderBundle\PhilCommerceQuickOrderBundle;
+use Phil\CustomFields\Validator;
+use Phil\CustomFieldsBundle\Application\Schemas;
+use Phil\CustomFieldsBundle\PhilCustomFieldsBundle;
 use Phil\DoctrineBehaviours\Translations;
 use Phil\LocaleDimensions\DeclaredLocales;
 use Phil\LocaleDimensions\Exception\InvalidLocaleDimension;
 use Phil\ProductFeeds\FeedChannel;
 use Phil\ProductFeeds\FeedFormat;
 use Phil\ProductFeeds\FeedPublisher;
+use Phil\RedirectsBundle\Application\RedirectTableCache;
+use Phil\RedirectsBundle\PhilRedirectsBundle;
 use Phil\TaxonomyBundle\Application\Taxonomy;
 use Phil\TaxonomyBundle\Domain\Repository\TaxonomyRepository;
 use Phil\Url\Url;
@@ -79,7 +92,7 @@ final class PhilCommerceCatalogBundleTest extends TestCase
 
         self::assertSame('phil_commerce_catalog', $this->extension()->getAlias());
 
-        foreach ([PriceBookPrices::class, ProductAvailability::class] as $service) {
+        foreach ([PriceBookPrices::class, ProductAvailability::class, ReservedSales::class] as $service) {
             self::assertTrue($container->getDefinition($service)->isAutoconfigured());
             self::assertTrue($container->getDefinition($service)->isAutowired());
             self::assertFalse($container->getDefinition($service)->isPublic());
@@ -91,7 +104,7 @@ final class PhilCommerceCatalogBundleTest extends TestCase
         self::assertSame([ProductRepository::class, ProductTexts::class], $this->ids($sellables->getArguments()));
         self::assertSame([['method' => 'reset']], $container->getDefinition(PriceBookPrices::class)->getTag('kernel.reset'));
 
-        foreach ([ProductVariants::class, CompositeProducts::class] as $service) {
+        foreach ([ProductVariants::class, CompositeProducts::class, ProductAccess::class] as $service) {
             self::assertTrue($container->getDefinition($service)->isAutowired());
             self::assertTrue($container->getDefinition($service)->isPublic());
         }
@@ -144,6 +157,38 @@ final class PhilCommerceCatalogBundleTest extends TestCase
         self::assertTrue($shipping->hasTag(PhilCommerceLogisticsBundle::LINE_SHIPPING_TAG));
     }
 
+    public function testWithoutTheCustomFieldsNoProductHasAType(): void
+    {
+        $container = $this->load([]);
+
+        self::assertFalse($container->hasDefinition(CustomFieldsProductTypes::class));
+        self::assertFalse($container->hasAlias(ProductTypes::class));
+        self::assertFalse($container->hasDefinition(ProductTypeChecks::class));
+    }
+
+    public function testTheProductTypesAreTheKitsOfASchemaOfCustomFields(): void
+    {
+        $bundles = ['DoctrineBundle' => DoctrineBundle::class, 'PhilCustomFieldsBundle' => PhilCustomFieldsBundle::class];
+        $container = $this->load([], $bundles);
+        $arguments = $container->getDefinition(CustomFieldsProductTypes::class)->getArguments();
+
+        self::assertSame(CustomFieldsProductTypes::class, (string) $container->getAlias(ProductTypes::class));
+        self::assertTrue($container->getAlias(ProductTypes::class)->isPublic());
+        self::assertInstanceOf(Reference::class, $arguments[0]);
+        self::assertInstanceOf(Reference::class, $arguments[1]);
+        self::assertSame([Schemas::class, Validator::class, 'product'], [(string) $arguments[0], (string) $arguments[1], $arguments[2]]);
+        self::assertTrue($container->getDefinition(ProductTypeChecks::class)->isAutowired());
+        self::assertTrue($container->getDefinition(ProductTypeChecks::class)->isPublic());
+        self::assertSame('goods', $this->load(['product_types' => ['schema' => 'goods']], $bundles)->getDefinition(CustomFieldsProductTypes::class)->getArgument(2));
+    }
+
+    public function testTheSchemaOfTheProductTypesIsNamed(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->load(['product_types' => ['schema' => '']]);
+    }
+
     public function testWithoutTheQuickOrderNoGtinIsIndexed(): void
     {
         $container = $this->load([]);
@@ -173,6 +218,57 @@ final class PhilCommerceCatalogBundleTest extends TestCase
         $command = $container->getDefinition(RebuildGtinIndexCommand::class);
         self::assertEquals([new Reference(DbalGtinIndex::class)], $command->getArguments());
         self::assertTrue($command->hasTag('console.command'));
+    }
+
+    public function testWithoutAProductPathNoWithdrawnProductIsRedirected(): void
+    {
+        $container = $this->load([], ['DoctrineBundle' => DoctrineBundle::class, 'PhilRedirectsBundle' => PhilRedirectsBundle::class]);
+
+        self::assertFalse($container->hasDefinition(WithdrawnProductRedirects::class));
+        self::assertFalse($container->hasDefinition(WithdrawalListener::class));
+    }
+
+    public function testTheWithdrawnProductsAreRedirectedFromTheirPages(): void
+    {
+        $container = $this->load(['redirects' => ['product_path' => '/products/{sku}']], ['DoctrineBundle' => DoctrineBundle::class, 'PhilRedirectsBundle' => PhilRedirectsBundle::class]);
+
+        $redirects = $container->getDefinition(WithdrawnProductRedirects::class);
+        self::assertTrue($redirects->isPublic());
+        self::assertEquals([new Reference('doctrine.dbal.default_connection'), '/products/{sku}'], $redirects->getArguments());
+        $listener = $container->getDefinition(WithdrawalListener::class);
+        self::assertEquals([new Reference(RedirectTableCache::class)], $listener->getArguments());
+        self::assertSame([
+            ['event' => 'postPersist', 'connection' => 'default'],
+            ['event' => 'postUpdate', 'connection' => 'default'],
+            ['event' => 'postRemove', 'connection' => 'default'],
+        ], $listener->getTag('doctrine.event_listener'));
+    }
+
+    public function testAProductPathNeedsTheRedirectsBundle(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('phil_commerce_catalog.redirects sends the pages of withdrawn products through phil/redirects-bundle: register PhilRedirectsBundle.');
+
+        $this->load(['redirects' => ['product_path' => '/products/{sku}']]);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function wrongProductPaths(): iterable
+    {
+        yield 'no SKU' => ['/products/dice'];
+        yield 'no leading slash' => ['products/{sku}'];
+        yield 'not text' => [['/products/{sku}']];
+    }
+
+    #[DataProvider('wrongProductPaths')]
+    public function testAProductPathStartsWithASlashAndNamesTheSku(mixed $path): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('product_path');
+
+        $this->load(['redirects' => ['product_path' => $path]], ['DoctrineBundle' => DoctrineBundle::class, 'PhilRedirectsBundle' => PhilRedirectsBundle::class]);
     }
 
     public function testTheGtinIsReadFromItsOwnAttributeByDefault(): void
@@ -351,6 +447,8 @@ final class PhilCommerceCatalogBundleTest extends TestCase
         self::assertNull($listing->getArgument(1));
         self::assertSame(DbalProductListing::class, (string) $container->getAlias(ProductListing::class));
         self::assertTrue($container->getAlias(ProductListing::class)->isPublic());
+        self::assertSame(DbalProductListing::class, (string) $container->getAlias(ShopperListing::class));
+        self::assertTrue($container->getAlias(ShopperListing::class)->isPublic());
 
         $translated = $this->load(['translations' => ['locales' => ['fr' => []]]])->getDefinition(DbalProductListing::class);
         self::assertSame(['doctrine.dbal.default_connection', 'phil_commerce_catalog.locales'], $this->ids($translated->getArguments()));

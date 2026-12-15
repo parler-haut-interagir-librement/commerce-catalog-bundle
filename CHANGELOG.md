@@ -6,6 +6,88 @@ All notable changes to `phil/commerce-catalog-bundle` will be documented in this
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.2.0-alpha - 2026-12-15
+
+### Added
+
+- Sale rules on `phil/rules`: `PriceBook::restrictTo()` stores a condition a sale meets besides the group, the channel
+  and the period, in the new nullable column `sale_rule` (an application's migration adds it); a book whose rule fails
+  is passed over. `SaleFacts` names the facts of a sale — moment, customer group, channel, customer, groups, quantity,
+  subtotal with its currency, country — the same for price books, promotions, payment and delivery methods, leaving
+  out what the sale does not know. `SaleConditions` reads them once, writes them canonically and checks a submitted
+  one. `rules.payment_methods` and `rules.delivery_methods` give a payment or delivery method a condition, answered by
+  the `RuledChoices` services `phil_commerce_catalog.payment_choices` and `.delivery_choices`, with the trace of why.
+- `PriceRulePreview` shows the unit prices of lines before and after a price book is added, edited, restricted or
+  withdrawn, through `PriceBookPrices::withBook()`, so that the preview never differs from what the cart charges.
+- Reserved sales: `Product::reserveFor()` reserves a product's sale to an `Audience` of customer groups and customers
+  named one by one, never empty, 50 groups and 500 customers at most; a variant answers to its family's audience as
+  well. Anyone else is not offered it — its page answers 404 and the lists leave it out —, or, when the audience is
+  `announced`, is shown it without being able to order it. `ProductAccess` answers what a `Shopper` is offered
+  (`offerTo()`, `admits()`) and whether the page varies by shopper (`isReserved()`), so that a shared cache never keeps
+  it. `ReservedSales`, a `SellableStock` of the core, keeps an `Unavailable` issue on a reserved line, at the cart's
+  review and before it is placed, for an order whose customer and customer group the audience does not admit. A stored
+  audience no longer readable admits nobody.
+- A customer group opened by an invitation link: the groups of the grant of `phil/invitations` join the shopper
+  (`Shopper::joining()`), and `OrderModifier::changeAudience()` gives the order the group, priced for it.
+- `ShopperListing::pageFor()`, implemented by `DbalProductListing`: the products a channel lists to one shopper. A
+  `ListedProduct` carries `reserved`; `ProductListing::page()` lists as a guest of no group sees, and the product feeds
+  leave reserved products out.
+- Products withdrawn for good: `Product::withdraw()` takes a `Successor` — the product that replaces it, a path of the
+  site, or none — and `restore()` forgets it. With `phil/redirects-bundle` registered and `redirects.product_path`
+  given, `WithdrawnProductRedirects` gives its table a `301` from the former page to the successor's, following a
+  successor withdrawn in turn ten times at most, or a `410 Gone`; `WithdrawalListener` drops the table when a withdrawal
+  changes.
+- The fuzz target `successor`, on the successor of a withdrawn product as a row keeps it.
+- Two nullable columns of `phil_commerce_catalog_product`, null for the existing rows: `audience` and `successor`;
+  generate the migration with `doctrine:migrations:diff`.
+- Families on two levels: `Product::defineAxes()` takes the first axes a family gives its sub-families — the colour,
+  holding the mockup —, the others going to their variants — the size, holding the SKU and the EAN.
+  `ProductVariants::createSubFamily()`, `subFamiliesOf()` and `subFamily()`; `create()` places a variant below the
+  sub-family of its first values, refused with `CatalogRefused::noSubFamily()` until it exists. A sub-family is never
+  sold, costed, made a part, nor listed, and makes its variants' offer stricter.
+- Inheritance field by field: a variant or a sub-family inherits its name, price — with its moment and its reference
+  price —, tax category, channels and serial numbers from the product above it until it keeps its own
+  (`InheritedField`, `Product::keepOwn()`, `inherit()`, `ownFields()`, `inherits()`, `takeFrom()`); its attributes are
+  read from each level by `attributesOf()`.
+- Options apart from properties: `Product::defineProperties()` names the attributes a family's variants share and a
+  buyer filters by, never an axis; `ProductVariants::propertiesOf()` reads them from each level.
+- Product types: `Product::assignType()`, the port `ProductTypes` and `ProductTypeChecks`, which checks the attributes a
+  product shows against its type. With `phil/custom-fields-bundle` registered, `CustomFieldsProductTypes` reads each
+  type as a kit of the schema `product_types.schema`, `product` by default, and checks the attributes with its
+  validator.
+- Six columns of `phil_commerce_catalog_product`, null or `false` for the existing rows: `first_level`, `sub_family`,
+  `parent_sku`, `own_fields`, `properties` and `product_type`; generate the migration with `doctrine:migrations:diff`.
+
+- Trade codes: `Product::identifyBy()` gives a product one EAN, one UPC and one ISBN at most, each a `ProductCode`
+  read and checked by `phil/barcode` and compared by its GTIN; `codes()` and `code()` read them, and the GTIN index of
+  the quick order indexes them beside the attributes. New nullable column `codes`.
+- Safety information for the European Union (GPSR, EU 2023/988, art. 19): `Product::informOnSafety()` stores a
+  `SafetyInformation` — the manufacturer and the responsible person in the Union, each an `EconomicOperator` with a
+  name, a postal address and an electronic address, and the warnings by locale, `warningsIn()` falling back on the
+  language —, entered by hand. New nullable column `safety`.
+
+### Changed
+
+- `phil/barcode` is required, no longer only suggested through the quick order: the product codes are read with it.
+- Accepts `phil/redirects-bundle` 0.2, the minor version its main branch opens, as well as 0.1.
+- A variant created without a name or a price now inherits them: `ProductVariants::cascade()` passes a family's new
+  name and price down to it, as it already passed the tax category, the channels and the serial numbers, and returns
+  the sub-families changed too. A variant stored before keeps its name and price.
+- `Product::describe()` refuses an attribute named after an axis of the family or an option of the variant; removing
+  one is still accepted.
+- `DbalProductListing` leaves the sub-families out, and lists a variant on two levels at the strictest offer of the
+  variant, its sub-family and its family.
+- `DbalProductListing` gives the options of a variant in the order of its family's axes; MySQL kept them shorter axis
+  first.
+- Accepts `phil/ddd-bundle` 0.4, the minor version its main branch opens, as well as 0.3.
+- Accepts `phil/barcode` 0.2, the minor version its main branch opens, as well as 0.1.
+- Accepts `phil/money` 0.2, the minor version its main branch opens, as well as 0.1.
+
+### Security
+
+- Requires `phil/commerce-bundle` 0.5.7-alpha, released beside this version, which requires the security release of
+  `phil/safe-http`; earlier versions are no longer accepted.
+
 ## 0.1.5-alpha - 2026-12-11
 
 ### Added

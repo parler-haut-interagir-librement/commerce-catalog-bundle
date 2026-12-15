@@ -8,11 +8,18 @@ no feed is published, and a product without a maximum of its own is not sold at 
 phil_commerce_catalog:
     pay_what_you_want:
         default_maximum: 50000      # 500.00 in the product's currency
+    rules:
+        payment_methods:
+            invoice: '{"version": 1, "condition": {"type": "fact.equals", "operands": {"fact": "customer_group", "value": "wholesale"}}}'
     struck_prices:
         minimum_days: 180
         window_days: 365
     quick_order:
         gtin_attributes: [gtin, isbn]
+    redirects:
+        product_path: '/products/{sku}'
+    product_types:
+        schema: product
     translations:
         locales:
             fr_CA: [fr]
@@ -23,9 +30,12 @@ phil_commerce_catalog:
 | Option | Default | What it does |
 |---|---|---|
 | `pay_what_you_want.default_maximum` | `null` | The highest price a buyer may choose for a product without a maximum of its own, in minor units of the product's currency, 1 or more. Without it, such a product is not sold at a chosen price — see [Price rules](price-rules.md). |
+| `rules.payment_methods`, `rules.delivery_methods` | `{}` | The condition of `phil/rules` that offers a payment or delivery method, by the method's code; a method without one is always offered — see [Sale rules](sale-rules.md) |
 | `struck_prices.minimum_days` | `180` | How long the shop charged a reference price, at least, within the window, for a page to strike it through; 1 or more — see [Struck prices](struck-prices.md) |
 | `struck_prices.window_days` | `365` | How many days before the price shown the minimum days are counted in; `minimum_days` or more. The defaults follow the Competition Bureau: six months within the twelve before |
 | `quick_order.gtin_attributes` | `[gtin]` | The attributes of a product that hold its GTIN, UPC, EAN or ISBN, read by the GTIN index of `phil/commerce-quick-order-bundle` when it is registered; one at least. Run `phil:commerce-catalog:rebuild-gtin-index` after changing them — see [Products](products.md#finding-a-product-by-its-barcode) |
+| `redirects.product_path` | `null` | The path of a product's page, `{sku}` standing for its SKU, starting with `/`: the former pages of the products withdrawn for good are sent to their successor, or answer `410 Gone`, through `phil/redirects-bundle`, which must then be registered; list `WithdrawnProductRedirects` in its `providers` — see [Reserved sales and withdrawn products](reserved-sales.md#a-product-withdrawn-for-good) |
+| `product_types.schema` | `product` | The schema of `phil/custom-fields-bundle` whose kits are the product types, when that bundle is registered; not empty — see [Variants and composites](variants-and-composites.md#product-types) |
 | `translations.locales` | `{}` | The locales product names are shown in, each with the locales tried after it. A locale `phil/locale-dimensions` cannot read fails the container build. |
 
 With locales declared, `ProductTexts` reads each name in the request's locale — the translator's, read at each call,

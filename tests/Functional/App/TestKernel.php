@@ -12,8 +12,8 @@ use Symfony\Component\HttpKernel\Kernel;
 
 /**
  * An application as small as the module needs: FrameworkBundle, DoctrineBundle on an in-memory SQLite database,
- * the core of commerce with GST and QST on goods, and the module with names in French and English — or the module without the core, when a test asks
- * for it.
+ * the core of commerce with GST and QST on goods, and the module with names in French and English and the product types
+ * of `custom_fields/` — or the module without the core, when a test asks for it.
  */
 final class TestKernel extends Kernel
 {
@@ -64,10 +64,18 @@ final class TestKernel extends Kernel
         $container->services()->set('logger', NullLogger::class);
 
         if ($this->withCore) {
+            $container->extension('phil_custom_fields', ['schemas' => ['product' => [
+                'fields' => __DIR__.'/custom_fields/product.json',
+                'kits' => __DIR__.'/custom_fields/product.kits.json',
+            ]]]);
             $container->extension('doctrine', ['dbal' => ['url' => 'sqlite:///:memory:'], 'orm' => []]);
             $container->extension('phil_commerce', ['tax_rates' => ['goods' => ['QC' => ['GST' => '5', 'QST' => '9.975']]]]);
             $container->extension('phil_commerce_catalog', [
                 'pay_what_you_want' => ['default_maximum' => 5_000],
+                'rules' => [
+                    'payment_methods' => ['invoice' => '{"version": 1, "condition": {"type": "fact.equals", "operands": {"fact": "customer_group", "value": "wholesale"}}}'],
+                    'delivery_methods' => ['pickup' => '{"version": 1, "condition": {"type": "fact.equals", "operands": {"fact": "country", "value": "CA"}}}'],
+                ],
                 'translations' => ['locales' => ['fr' => ['en'], 'en' => []]],
                 'product_feeds' => ['google' => [
                     'path' => '%kernel.cache_dir%/google.xml',

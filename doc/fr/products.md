@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=288b593bb2c40f1f8feaa9208fa8ec29fb94b85762db846d68cd1d408d500cc9 -->
+<!-- phil-dev source-sha256=4f0d2ef6cd1db26ae416c8b3ff32fef34ddffade5a34212c2e8df26b50398257 -->
 # Produits
 
 Un produit est nommé par son *SKU* (unité de gestion de stock, ou *UGS*) et vendu au noyau sous le type de référence
@@ -76,6 +76,9 @@ produit qu'elles tiennent déjà — : elles listent un produit
 quand `orderable`, et répondent qu'un produit caché est introuvable. Le panier refuse ce qui n'est pas `orderable` par
 `NotSoldThere`, au travers d'`OrderModifier`.
 
+La vente d'un produit peut être réservée à une audience, et son offre dépend alors de qui regarde :
+`ProductAccess::offerTo()` la donne pour un acheteur — voyez [Ventes réservées et produits retirés](reserved-sales.md).
+
 ## Les listes de produits
 
 `ProductListing` liste les produits qu'un canal liste — jamais un produit laissé à son lien direct —, page par page,
@@ -110,7 +113,11 @@ d'une page arrivent en une seule requête. Chaque produit porte, depuis sa rang�
 demandé et son prix de référence : `StruckPrices` barre à côté de lui le prix qu'il barrerait à côté de l'entité
 ([struck-prices.md](struck-prices.md)).
 
-Un produit est retiré plutôt que supprimé, pour que les commandes et les reçus qui le nomment gardent leur sens.
+Un produit est retiré plutôt que supprimé, pour que les commandes et les reçus qui le nomment gardent leur sens ; retiré
+pour de bon, il nomme vers où renvoie son ancienne page — voyez [Ventes réservées et produits retirés](reserved-sales.md#un-produit-retiré-pour-de-bon).
+
+Un produit réservé est listé comme le voit un invité — seulement quand son audience est annoncée, alors non
+commandable —, et porte `reserved` ; `ShopperListing::pageFor()` liste ce que voit un acheteur.
 
 ## Stockage
 
@@ -131,6 +138,12 @@ Avec DoctrineBundle, un produit est une rangée de `phil_commerce_catalog_produc
 | `family` | `VARCHAR(64)`, nullable, indexé | Le *SKU* de la famille d'une variante |
 | `axes` | JSON | Les axes d'une famille, dans l'ordre |
 | `options` | JSON | Axe → valeur d'une variante |
+| `first_level` | JSON, nullable | Les axes qu'une famille à deux niveaux donne à ses sous-familles |
+| `sub_family` | `BOOLEAN`, `false` par défaut | S'il s'agit d'une sous-famille |
+| `parent_sku` | `VARCHAR(64)`, nullable | Le *SKU* de la sous-famille d'une variante |
+| `own_fields` | JSON, nullable | Les champs hérités qu'une variante ou une sous-famille garde à elle ; aucun pour une variante stockée avant la 0.1.6-alpha, qui garde son nom et son prix |
+| `properties` | JSON, nullable | Les attributs qui sont ses propriétés |
+| `product_type` | `VARCHAR(64)`, nullable | Son type, une trousse de champs personnalisés |
 | `components` | JSON | Les parties d'un produit composé : *SKU* et unités |
 | `serial_numbers` | `BOOLEAN` | Si chaque unité porte un numéro de série |
 | `pay_what_you_want` | `BOOLEAN` | Si l'acheteur choisit le prix |
@@ -140,11 +153,16 @@ Avec DoctrineBundle, un produit est une rangée de `phil_commerce_catalog_produc
 | `priced_since` | `DATETIME`, nullable | Depuis quand le prix de base est demandé, en UTC |
 | `reference_price` | `BIGINT`, nullable | Le dernier prix demandé avant le prix de base, en unités mineures |
 | `reference_charged_from`, `reference_charged_until` | `DATETIME`, nullable | La période où il a été demandé, en UTC |
+| `audience` | JSON, nullable | L'audience à laquelle sa vente est réservée ; `null` pour une vente ouverte à tous |
+| `successor` | `VARCHAR(300)`, nullable | Vers où renvoie son ancienne page une fois retiré pour de bon |
+| `codes` | JSON, nullable | Son EAN, son UPC et son ISBN, par sorte |
+| `safety` | JSON, nullable | Ses informations de sécurité pour l'Union européenne |
 
 Une table créée pour 0.1.0-alpha gagne la colonne `suggested_retail_price`, et une table créée avant la 0.1.4-alpha les
-colonnes `priced_since`, `reference_price`, `reference_charged_from` et `reference_charged_until`, nulles pour les
-rangées existantes, et rien d'autre ne change : générez la migration avec `doctrine:migrations:diff` de Doctrine, ou
-lisez-la d'abord avec `doctrine:schema:update --dump-sql`.
+colonnes `priced_since`, `reference_price`, `reference_charged_from` et `reference_charged_until`, et une table créée
+avant la 0.1.6-alpha les colonnes `audience`, `successor`, `first_level`, `sub_family`, `parent_sku`, `own_fields`,
+`properties`, `product_type`, `codes` et `safety`, nulles ou à `false` pour les rangées existantes. Rien d'autre ne change : générez la
+migration avec `doctrine:migrations:diff` de Doctrine, ou lisez-la d'abord avec `doctrine:schema:update --dump-sql`.
 
 Le nom d'un produit dans les autres locales est une rangée de `phil_commerce_catalog_product_translation` par locale :
 voyez [Noms et classement](names-and-classification.md).
@@ -160,7 +178,7 @@ défaut — dans `phil_commerce_catalog_gtin`, une rangée par code et par produ
 | `gtin` | `CHAR(14)`, clé primaire avec `sku` | Le code en quatorze chiffres, de sorte qu'un EAN-13, son UPC-A et l'ISBN imprimé comme lui soient un seul code |
 | `sku` | `VARCHAR(64)`, indexé, `utf8mb4_bin` sur MySQL | Le SKU du produit |
 
-`GtinIndexListener` réécrit les rangées d'un produit dans le *flush* qui le persiste ou le modifie, et les retire avec le
+Ses codes sont indexés aussi, quels que soient les attributs. `GtinIndexListener` réécrit les rangées d'un produit dans le *flush* qui le persiste ou le modifie, et les retire avec le
 produit ; une valeur qui n'est ni un GTIN ni un ISBN est laissée de côté, et un code peut nommer plusieurs produits,
 parmi lesquels l'acheteur choisit alors. L'écouteur ajoute la table au schéma de l'ORM : générez la migration avec
 `doctrine:migrations:diff`, puis remplissez-la une fois à partir des produits déjà enregistrés, et de nouveau après
@@ -171,6 +189,51 @@ php bin/console phil:commerce-catalog:rebuild-gtin-index
 ```
 
 Un produit écrit dans la table sans l'ORM — une importation en SQL — est indexé par la même commande.
+
+## Codes commerciaux
+
+Outre son SKU, un produit est connu par un EAN, un UPC et un ISBN au plus, chacun un `ProductCode` lu et vérifié par
+`phil/barcode`. Le catalogue garde la forme que les gens voient — les 13 ou 8 chiffres d'un EAN, l'UPC-A d'un UPC-E,
+l'ISBN-13 d'un ISBN-10 — et compare par les quatorze chiffres du GTIN, de sorte que l'EAN-13 et l'UPC-A d'un même
+article soient un seul code. Une variante a ses propres codes, jamais ceux de sa famille.
+
+```php
+use Phil\CommerceCatalogBundle\Domain\Product\ProductCodeKind;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\ProductCode;
+
+$product->identifyBy(ProductCode::isbn('0-306-40615-2'), ProductCode::upc('0 36000 29145 2'));
+
+$product->code(ProductCodeKind::Isbn)?->text;   // "9780306406157"
+$product->codes();                              // l'UPC, puis l'ISBN
+$product->identifyBy();                         // plus aucun
+```
+
+Un chiffre de contrôle faux, un code de mauvaise longueur ou deux codes d'une même sorte lèvent `InvalidValue`. L'index
+GTIN de la commande rapide lit les codes à côté des attributs.
+
+## Informations de sécurité (RSGP)
+
+Un produit vendu à distance dans l'Union européenne montre ce que demande le règlement relatif à la sécurité générale
+des produits (UE 2023/988, art. 19) : son fabricant, la personne responsable de lui dans l'Union quand le fabricant est
+établi hors de celle-ci, et ses avertissements ou informations de sécurité dans les langues des pays où il est vendu.
+Chaque personne est un `EconomicOperator` — un nom ou une marque, une adresse postale, et une adresse courriel ou une
+page `https://` — ; tout se saisit à la main, aucun registre public ne répondant à ces questions.
+
+```php
+use Phil\CommerceCatalogBundle\Domain\ValueObject\EconomicOperator;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\SafetyInformation;
+
+$product->informOnSafety(new SafetyInformation(
+    manufacturer: new EconomicOperator('Dés inc.', "1 rue des Dés\nMontréal QC H2X 1Y1\nCanada", 'info@example.ca'),
+    responsiblePerson: new EconomicOperator('Représentant UE SARL', "2 rue de l'Europe\n75001 Paris\nFrance", 'https://example.eu/contact'),
+    warnings: ['fr' => 'Petites pièces : ne convient pas aux enfants de moins de 3 ans.', 'en' => 'Small parts: not for children under 3.'],
+));
+
+$product->safetyInformation()?->warningsIn('fr-BE');   // les avertissements en français, fr-BE se rabattant sur fr
+```
+
+Une variante n'hérite pas des informations de sa famille : la page lit celles de la famille quand la variante n'en a
+pas. Des informations enregistrées devenues illisibles se lisent comme aucune.
 
 ## schema.org
 

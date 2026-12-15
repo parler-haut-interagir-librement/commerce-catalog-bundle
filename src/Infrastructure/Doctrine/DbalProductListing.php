@@ -10,14 +10,18 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
 use InvalidArgumentException;
+use JsonException;
 use Override;
 use Phil\CommerceBundle\Domain\Channel\Offer;
 use Phil\CommerceBundle\Domain\Channel\Visibility;
 use Phil\CommerceCatalogBundle\Application\Contract\ProductListing;
+use Phil\CommerceCatalogBundle\Application\Contract\ShopperListing;
 use Phil\CommerceCatalogBundle\Application\ListedProduct;
 use Phil\CommerceCatalogBundle\Application\ProductPage;
 use Phil\CommerceCatalogBundle\Domain\Product\ProductKind;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\Audience;
 use Phil\CommerceCatalogBundle\Domain\ValueObject\ReferencePrice;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\Shopper;
 use Phil\LocaleDimensions\DeclaredLocales;
 use Phil\LocaleDimensions\Exception\InvalidLocaleDimension;
 use Phil\LocaleDimensions\Locale;
@@ -27,14 +31,15 @@ use SortDirection;
 
 /**
  * `ProductListing` on DBAL, without entities, so that a list of any length is read in the memory of a page: the rows of
- * `phil_commerce_catalog_product`, each joined to its family's, read by SKU from the cursor on with what a struck price
- * needs, then the names of the page in the locale asked, in one query.
+ * `phil_commerce_catalog_product`, each joined to its family's and its sub-family's, read by SKU from the cursor on
+ * with what a struck price needs, then the names of the page in the locale asked, in one query. Sub-families are never
+ * listed: their variants are.
  *
  * Active, listed products are read in batches of the page's size; a channel's selection, kept as JSON, is
  * then checked on each row. A page reads ten batches at most: a channel that sells few of many products may get a short
  * page, whose cursor still reads on.
  */
-final readonly class DbalProductListing implements ProductListing
+final readonly class DbalProductListing implements ProductListing, ShopperListing
 {
     public const string TABLE = 'phil_commerce_catalog_product';
 
@@ -52,6 +57,12 @@ final readonly class DbalProductListing implements ProductListing
     #[Override]
     public function page(?string $channel, ?string $after = null, int $limit = 50, ?string $locale = null, bool $families = true, SortDirection $direction = SortDirection::Ascending): ProductPage
     {
+        return $this->pageFor(Shopper::guest(), $channel, $after, $limit, $locale, $families, $direction);
+    }
+
+    #[Override]
+    public function pageFor(Shopper $shopper, ?string $channel, ?string $after = null, int $limit = 50, ?string $locale = null, bool $families = true, SortDirection $direction = SortDirection::Ascending): ProductPage
+    {
         if ($limit < 1 || $limit > self::MAX_LIMIT) {
             throw new InvalidArgumentException(\sprintf('A page lists 1 to %d products, not %d.', self::MAX_LIMIT, $limit));
         }
@@ -63,7 +74,7 @@ final readonly class DbalProductListing implements ProductListing
 
             foreach ($rows as $row) {
                 $after = $this->text($row['sku']);
-                $product = $this->listed($row, $channel, $families);
+                $product = $this->listed($row, $channel, $families, $shopper);
 
                 if ($product instanceof ListedProduct && \count($products) < $limit) {
                     $products[] = $product;
@@ -87,16 +98,20 @@ final readonly class DbalProductListing implements ProductListing
     private function rows(?string $after, int $limit, SortDirection $direction): array
     {
         $query = $this->connection->createQueryBuilder()
-            ->select('p.sku', 'p.kind', 'p.name', 'p.price', 'p.currency', 'p.tax_category', 'p.attributes', 'p.orderable', 'p.price_shown', 'p.channels', 'p.family', 'p.options', 'p.axes')
+            ->select('p.sku', 'p.kind', 'p.name', 'p.price', 'p.currency', 'p.tax_category', 'p.attributes', 'p.orderable', 'p.price_shown', 'p.channels', 'p.family', 'p.parent_sku', 'p.options', 'p.axes', 'p.audience')
             ->addSelect('p.priced_since', 'p.reference_price', 'p.reference_charged_from', 'p.reference_charged_until')
-            ->addSelect('f.active AS family_active', 'f.visibility AS family_visibility', 'f.orderable AS family_orderable', 'f.price_shown AS family_price_shown', 'f.channels AS family_channels')
+            ->addSelect('f.active AS family_active', 'f.visibility AS family_visibility', 'f.orderable AS family_orderable', 'f.price_shown AS family_price_shown', 'f.channels AS family_channels', 'f.axes AS family_axes', 'f.audience AS family_audience')
+            ->addSelect('s.active AS sub_family_active', 's.visibility AS sub_family_visibility', 's.orderable AS sub_family_orderable', 's.price_shown AS sub_family_price_shown', 's.channels AS sub_family_channels')
             ->from(self::TABLE, 'p')
             ->leftJoin('p', self::TABLE, 'f', 'f.sku = p.family')
+            ->leftJoin('p', self::TABLE, 's', 's.sku = p.parent_sku')
             ->where('p.active = :active')
             ->andWhere('p.visibility = :listed')
+            ->andWhere('p.sub_family = :subFamily')
             ->orderBy('p.sku', SortDirection::Ascending === $direction ? 'ASC' : 'DESC')
             ->setMaxResults($limit)
             ->setParameter('active', true, ParameterType::BOOLEAN)
+            ->setParameter('subFamily', false, ParameterType::BOOLEAN)
             ->setParameter('listed', Visibility::Listed->value);
 
         if (null !== $after) {
@@ -107,11 +122,12 @@ final readonly class DbalProductListing implements ProductListing
     }
 
     /**
-     * The product of a row, unless the channel does not list it, or it is a family and families are left out.
+     * The product of a row, unless the channel does not list it, its audiences hide it from the shopper, or it is a
+     * family and families are left out.
      *
      * @param array<string, mixed> $row
      */
-    private function listed(array $row, ?string $channel, bool $families): ?ListedProduct
+    private function listed(array $row, ?string $channel, bool $families, Shopper $shopper): ?ListedProduct
     {
         $axes = $this->list($row['axes']);
 
@@ -121,13 +137,26 @@ final readonly class DbalProductListing implements ProductListing
 
         $offer = Offer::of(Visibility::Listed, $this->flag($row['orderable']) && $this->flag($row['price_shown']), $this->flag($row['price_shown']));
 
-        if (null !== $row['family']) {
-            // A variant is listed while its family is: active, sold through the channel, listed itself.
-            if (!$this->flag($row['family_active']) || Visibility::Listed->value !== $row['family_visibility'] || !$this->sells($this->list($row['family_channels']), $channel)) {
+        foreach (array_keys(array_filter(['family' => $row['family'], 'sub_family' => $row['parent_sku']], \is_string(...))) as $above) {
+            // A variant is listed while its family, and its sub-family, are: active, sold through the channel, listed.
+            if (!$this->flag($row[$above.'_active']) || Visibility::Listed->value !== $row[$above.'_visibility'] || !$this->sells($this->list($row[$above.'_channels']), $channel)) {
                 return null;
             }
 
-            $offer = $offer->stricter(Offer::of(Visibility::Listed, $this->flag($row['family_orderable']) && $this->flag($row['family_price_shown']), $this->flag($row['family_price_shown'])));
+            $offer = $offer->stricter(Offer::of(Visibility::Listed, $this->flag($row[$above.'_orderable']) && $this->flag($row[$above.'_price_shown']), $this->flag($row[$above.'_price_shown'])));
+        }
+
+        $reserved = false;
+
+        foreach ([$this->audience($row['audience']), null === $row['family'] ? null : $this->audience($row['family_audience'])] as $audience) {
+            if ($audience instanceof Audience) {
+                $offer = $audience->restrict($offer, $shopper);
+                $reserved = true;
+            }
+        }
+
+        if (!$offer->isListed()) {
+            return null;
         }
 
         $currency = Currency::of($this->text($row['currency']));
@@ -141,11 +170,30 @@ final readonly class DbalProductListing implements ProductListing
             $offer,
             $this->sorted($this->map($row['attributes'])),
             null === $row['family'] ? null : $this->text($row['family']),
-            $this->map($row['options']),
+            $this->inAxisOrder($this->map($row['options']), $this->list($row['family_axes'])),
             $axes,
             $this->moment($row['priced_since']),
             $this->referencePrice($row, $currency),
+            $reserved,
         );
+    }
+
+    /**
+     * The audience of a column, as `Product::audience()` reads it: one no longer readable admits nobody.
+     */
+    private function audience(mixed $json): ?Audience
+    {
+        if (!\is_string($json)) {
+            return null;
+        }
+
+        try {
+            $decoded = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return Audience::nobody();
+        }
+
+        return null === $decoded ? null : Audience::fromArray($decoded) ?? Audience::nobody();
     }
 
     /**
@@ -285,6 +333,27 @@ final readonly class DbalProductListing implements ProductListing
         $decoded = \is_string($json) ? json_decode($json, true, 4, \JSON_THROW_ON_ERROR) : null;
 
         return \is_array($decoded) ? array_values(array_map(strval(...), array_filter($decoded, \is_scalar(...)))) : [];
+    }
+
+    /**
+     * The options in the order of the family's axes: MySQL keeps a JSON object with its shorter keys first.
+     *
+     * @param array<string, string> $options
+     * @param list<string>          $axes
+     *
+     * @return array<string, string>
+     */
+    private function inAxisOrder(array $options, array $axes): array
+    {
+        $ordered = [];
+
+        foreach ($axes as $axis) {
+            if (isset($options[$axis])) {
+                $ordered[$axis] = $options[$axis];
+            }
+        }
+
+        return $ordered + $options;
     }
 
     /**

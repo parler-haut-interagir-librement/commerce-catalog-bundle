@@ -9,6 +9,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Events;
@@ -25,7 +26,9 @@ use Phil\CommerceCatalogBundle\Application\StruckPrices;
 use Phil\CommerceCatalogBundle\Domain\Model\Product;
 use Phil\CommerceCatalogBundle\Domain\Model\ProductTranslation;
 use Phil\CommerceCatalogBundle\Domain\Product\ProductKind;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\Audience;
 use Phil\CommerceCatalogBundle\Domain\ValueObject\ReferencePrice;
+use Phil\CommerceCatalogBundle\Domain\ValueObject\Shopper;
 use Phil\CommerceCatalogBundle\Infrastructure\Doctrine\DbalProductListing;
 use Phil\DoctrineBehaviours\TranslationListener;
 use Phil\LocaleDimensions\DeclaredLocales;
@@ -137,6 +140,45 @@ abstract class ProductListingTestCase extends TestCase
         $announced = Offer::of(Visibility::Listed, false, false);
 
         self::assertEquals([$announced, $announced, $announced], \array_slice($this->offers($this->listing->page('fair', limit: 20)), 4, 3));
+    }
+
+    /**
+     * A sub-family is never listed; its variants are, while it is active, sold through the channel and listed, with the
+     * strictest offer of the variant, its sub-family and its family.
+     */
+    public function testTheVariantsOfASubFamilyAreListedInItsStead(): void
+    {
+        $tee = $this->product('X-TEE', ['tees'], 'T-shirt');
+        $tee->defineAxes(['colour', 'size'], ['colour']);
+
+        $products = [$tee];
+
+        foreach (['black', 'white', 'red', 'blue', 'green'] as $colour) {
+            $subFamily = Product::subFamily($tee, 'X-TEE-'.strtoupper($colour), ['colour' => $colour]);
+            $products[] = $subFamily;
+            $products[] = Product::variant($tee, $subFamily->sku.'-M', ['colour' => $colour, 'size' => 'M'], subFamily: $subFamily);
+        }
+
+        [, , , $white, , $red, , $blue, , $green] = $products;
+        $white->changeOffer(Offer::of(Visibility::Listed, false));
+        $red->withdraw();
+        $blue->changeOffer(Offer::of(Visibility::Unlisted));
+        $green->sellThrough(['other']);
+
+        foreach ($products as $product) {
+            $this->entityManager->persist($product);
+        }
+
+        $this->entityManager->flush();
+        // As MySQL keeps them, the shorter key first: the list gives them back in the order of the family's axes.
+        $this->store('X-TEE-BLACK-M', 'options', '{"size":"M","colour":"black"}');
+        $page = $this->listing->page('tees', limit: 50);
+        $listed = array_values(array_filter($page->products, static fn (ListedProduct $product): bool => str_starts_with($product->sku, 'X-')));
+
+        self::assertSame(['X-TEE', 'X-TEE-BLACK-M', 'X-TEE-WHITE-M'], array_map(static fn (ListedProduct $product): string => $product->sku, $listed));
+        self::assertEquals([Offer::full(), Offer::full(), Offer::of(Visibility::Listed, false)], array_map(static fn (ListedProduct $product): Offer => $product->offer, $listed));
+        self::assertSame(['colour' => 'black', 'size' => 'M'], $listed[1]->options);
+        self::assertSame('T-shirt — black / M', $listed[1]->name);
     }
 
     public function testAListedProductCarriesWhatAPageShows(): void
@@ -364,6 +406,75 @@ abstract class ProductListingTestCase extends TestCase
     {
         yield 'axes' => ['axes', '[[[[1]]]]'];
         yield 'options' => ['options', '{"a":{"b":{"c":{"d":1}}}}'];
+    }
+
+    public function testAReservedProductIsListedToItsAudienceOnly(): void
+    {
+        $dice = $this->entityManager->find(Product::class, 'A-DICE');
+        $shirt = $this->entityManager->find(Product::class, 'SHIRT');
+        self::assertInstanceOf(Product::class, $dice);
+        self::assertInstanceOf(Product::class, $shirt);
+        $dice->reserveFor(Audience::of(['club'], ['c-1']));
+        $shirt->reserveFor(Audience::of(['press'], announced: true));
+        $this->entityManager->flush();
+        $notOrderable = Offer::of(Visibility::Listed, false);
+
+        $guest = $this->listing->page(null, limit: 20);
+        self::assertSame(['SHIRT', 'SHIRT-M', 'SHIRT-S'], $this->skus($guest));
+        self::assertEquals([$notOrderable, $notOrderable, $notOrderable], $this->offers($guest));
+        self::assertSame([true, true, true], array_map(static fn (ListedProduct $product): bool => $product->reserved, $guest->products));
+        self::assertEquals($guest, $this->listing->pageFor(Shopper::guest(), null, limit: 20));
+
+        $member = $this->listing->pageFor(Shopper::of('c-1', ['press']), null, limit: 20);
+        self::assertSame(['A-DICE', 'SHIRT', 'SHIRT-M', 'SHIRT-S'], $this->skus($member));
+        self::assertEquals([Offer::full(), $notOrderable, $notOrderable, $notOrderable], $this->offers($member));
+        self::assertTrue($member->products[0]->reserved);
+
+        $shirt->reserveFor(Audience::of(['press']));
+        $this->entityManager->flush();
+        self::assertSame([], $this->skus($this->listing->page(null, limit: 20)));
+        self::assertSame(['SHIRT-M', 'SHIRT-S'], $this->skus($this->listing->pageFor(Shopper::of(null, ['press']), null, limit: 20, families: false)));
+
+        self::assertSame(['A-DICE'], $this->skus($this->listing->pageFor(Shopper::of(null, ['club']), 'web', limit: 1)));
+        self::assertFalse($this->listing->page('web', 'B', 1)->products[0]->reserved);
+    }
+
+    public function testAReservedProductWhoseAudienceIsUnreadableIsListedToNobody(): void
+    {
+        $this->store('A-DICE', 'audience', '{"groups":"club"}');
+        $this->store('SHIRT', 'audience', '{"groups":[],"customers":[],"announced":true}');
+
+        self::assertSame([], $this->skus($this->listing->pageFor(Shopper::of('c-1', ['club']), null, limit: 20)));
+    }
+
+    public function testAShoppersPageHoldsFiftyProductsUnlessToldOtherwise(): void
+    {
+        for ($n = 10; $n < 61; ++$n) {
+            $this->entityManager->persist($this->product('BULK-'.$n));
+        }
+
+        $this->entityManager->flush();
+
+        self::assertCount(50, $this->listing->pageFor(Shopper::guest(), null, families: false)->products);
+    }
+
+    public function testAnAudienceThatIsNoLongerJsonListsTheProductToNobody(): void
+    {
+        if (!$this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::markTestSkipped('Only SQLite keeps as JSON a text that does not parse.');
+        }
+
+        $this->store('A-DICE', 'audience', '{');
+
+        self::assertNotContains('A-DICE', $this->skus($this->listing->pageFor(Shopper::of('c-1', ['club']), null, limit: 20)));
+    }
+
+    public function testAnAudienceStoredAsNullOpensTheSale(): void
+    {
+        $this->store('A-DICE', 'audience', 'null');
+
+        self::assertSame(['A-DICE'], $this->skus($this->listing->page(null, limit: 1)));
+        self::assertFalse($this->listing->page(null, limit: 1)->products[0]->reserved);
     }
 
     private function store(string $sku, string $column, string $json): void

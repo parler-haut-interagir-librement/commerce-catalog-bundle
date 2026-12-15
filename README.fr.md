@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=aeb71910abcc996fe797bff69cd6cae2f27fa69097639860c8ec3a28d7a4edb3 -->
+<!-- phil-dev source-sha256=0aeaeb8b8b8a4191dd807f291699d2caef6c43a9a82237d18a708478eb7ccc85 -->
 # phil/commerce-catalog-bundle
 
 **Les produits, les variantes, les produits composés et les grilles de prix d'une boutique construite sur phil/commerce-bundle.**
@@ -14,10 +14,12 @@ choisir le prix, à partir d'un minimum, et les commandes payées financent des 
 peuvent pas payer. Les produits physiques peuvent porter des numéros de série, tenus avec le stock du module de
 logistique. Chaque produit est listé, joint par son lien direct seulement, ou caché, dans chaque canal qui le vend,
 commandable ou non — annoncé, épuisé pour de bon —, son prix montré ou non ; les pages et le panier lisent la même
-réponse. Les longues listes de produits se lisent page par page sur DBAL, et avec `phil/product-feeds` le catalogue est
-publié comme fichiers de flux pour les comparateurs et les places de marché. Avec DoctrineBundle, tout cela est stocké.
-Les promotions relèvent de `phil/commerce-promotions-bundle` ; les avis et les produits qu'un acheteur assemble à partir
-de choix ne sont pas tenus ici.
+réponse. Une vente peut être réservée à des groupes de clients et à des clients nommés, un groupe ouvert par un lien
+d'invitation, et la page d'un produit retiré pour de bon renvoie vers ce qui le remplace, ou répond 410, par
+`phil/redirects-bundle`. Les longues listes de produits se lisent page par page sur DBAL, et avec `phil/product-feeds`
+le catalogue est publié comme fichiers de flux pour les comparateurs et les places de marché. Avec DoctrineBundle, tout
+cela est stocké. Les promotions relèvent de `phil/commerce-promotions-bundle` ; les avis et les produits qu'un acheteur
+assemble à partir de choix ne sont pas tenus ici.
 
 Il sert à une application qui vend des biens ou des services à partir d'un catalogue. Le noyau tient les commandes,
 leurs ajustements et leurs taxes ; une application qui vend des accès a besoin du noyau et peut-être de
@@ -36,7 +38,8 @@ le type de référence `product`, les règles de prix sous `pay_what_you_want` �
 | Partie | État |
 |---|---|
 | Les produits et les attributs | Implémenté et testé |
-| Les familles et les variantes, ce qu'une variante prend de sa famille | Implémenté et testé |
+| Les familles et les variantes, à un niveau ou à deux, héritées champ par champ | Implémenté et testé |
+| Les options séparées des propriétés ; les types de produit par `phil/custom-fields-bundle` | Implémenté et testé |
 | Les produits composés | Implémenté et testé |
 | Les noms traduits | Implémenté et testé |
 | Les catégories et les étiquettes, par `phil/taxonomy-bundle` | Implémenté et testé |
@@ -47,6 +50,8 @@ le type de référence `product`, les règles de prix sous `pay_what_you_want` �
 | Le stockage sur Doctrine | Implémenté et testé |
 | Les offres — listé, par lien direct seulement ou caché ; commandable ou non ; avec prix ou non — dans le catalogue, les pages et le panier | Implémenté et testé |
 | Les listes des produits qu'un canal montre, page par page sur DBAL | Implémenté et testé |
+| Ventes réservées : une audience de groupes et de clients, cachée aux autres ou annoncée, vérifiée dans le panier | Implémenté et testé |
+| Produits retirés renvoyés vers leur successeur, ou répondant 410, par `phil/redirects-bundle` | Implémenté et testé |
 | L'index des GTIN de `phil/commerce-quick-order-bundle` : les produits trouvés par le GTIN, l'UPC, l'EAN ou l'ISBN de leurs attributs, tenu à jour par l'ORM, reconstruit par une commande | Implémenté et testé |
 | Les flux de produits par `phil/product-feeds` : le catalogue comme fichiers RSS ou TSV, par une commande ou un message planifié, servis par une route avec des en-têtes de cache | Implémenté et testé |
 | Les avis | Pas commencé : ils viennent de `phil/reviews-bundle`, qui ne tient que son squelette |
@@ -58,13 +63,15 @@ le type de référence `product`, les règles de prix sous `pay_what_you_want` �
 | Document | Ce qu'il couvre |
 |---|---|
 | [Installation](doc/fr/installation.md) | Les prérequis, l'installation et l'enregistrement du module à côté du noyau. |
-| [Configuration](doc/fr/configuration.md) | Les locales dans lesquelles les noms des produits sont traduits, les jours des prix barrés, et les flux de produits. |
+| [Configuration](doc/fr/configuration.md) | Les locales dans lesquelles les noms des produits sont traduits, les jours des prix barrés, les flux de produits, et le schéma des types de produit. |
 | [Produits](doc/fr/products.md) | Les produits, leurs natures, les attributs, les offres, les listes de produits, la vente par le noyau, le stockage, trouver un produit par son code-barres. |
 | [Flux de produits](doc/fr/product-feeds.md) | Le catalogue publié comme fichiers de flux, les champs lus, la commande, le message, le calendrier et la route qui les sert. |
-| [Variantes et produits composés](doc/fr/variants-and-composites.md) | Les familles et leurs variantes, les produits composés et leurs parties. |
+| [Variantes et produits composés](doc/fr/variants-and-composites.md) | Les familles et leurs variantes à un niveau ou à deux, l'héritage champ par champ, les options et les propriétés, les types de produit, les produits composés et leurs parties. |
 | [Noms et classement](doc/fr/names-and-classification.md) | Les noms traduits, les catégories et les étiquettes. |
 | [Grilles de prix](doc/fr/price-books.md) | Les conditions, les paliers, l'ordre des grilles, le prix que prend une ligne, le stockage, la migration depuis les grilles classées par numéro. |
+| [Règles de vente](doc/fr/sale-rules.md) | Les conditions de `phil/rules` sur les grilles de prix, les modes de paiement et de livraison ; les faits d'une vente ; l'aperçu avant et après. |
 | [Règles de prix](doc/fr/price-rules.md) | Payez ce que vous voulez, les copies communautaires, leur stockage. |
+| [Ventes réservées et produits retirés](doc/fr/reserved-sales.md) | Une vente réservée à une audience, ouverte par un lien d'invitation ; la page d'un produit retiré pour de bon renvoyée vers son successeur ou répondant 410. |
 | [Prix barrés](doc/fr/struck-prices.md) | Le prix de référence que garde un produit, quel prix une page barre et pourquoi, schema.org, le stockage. |
 | [Portée](doc/fr/scope.md) | Ce que le module tient, ce qu'il ne fait pas encore, et les ports du noyau qu'il implémente. |
 | [Points d'extension](doc/fr/extension-points.md) | Ce qu'une application implémente, configure, remplace ou utilise. |
