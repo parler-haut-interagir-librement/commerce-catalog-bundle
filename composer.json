@@ -25,8 +25,8 @@
         "doctrine/dbal": "^4.6",
         "doctrine/orm": "^3.8",
         "phil/barcode": "^0.1@dev || ^0.2@dev",
-        "phil/commerce-bundle": "^0.5.7@dev",
-        "phil/ddd-bundle": "^0.3@dev || ^0.4@dev",
+        "phil/commerce-bundle": "^0.5.8@dev",
+        "phil/ddd-bundle": "^0.4.1@dev",
         "phil/doctrine-behaviours": "^0.4@dev",
         "phil/locale-dimensions": "^0.1@dev",
         "phil/money": "^0.1@dev || ^0.2@dev",
@@ -50,16 +50,16 @@
         "phil/redirects-bundle": "^0.1.4@dev || ^0.2@dev",
         "phil/resource": "^0.1@dev",
         "phil/taxonomy-bundle": "^0.2@dev",
-        "phil/url": "^0.1.6@dev",
+        "phil/url": "^0.2@dev",
         "phpunit/phpunit": "^13.4",
         "symfony/console": "^8.2",
         "symfony/event-dispatcher": "^8.2",
         "symfony/event-dispatcher-contracts": "^3.8",
         "symfony/framework-bundle": "^8.2",
-        "symfony/http-foundation": "^8.2",
-        "symfony/http-kernel": "^8.2",
+        "symfony/http-foundation": "^8.2.2",
+        "symfony/http-kernel": "^8.2.2",
         "symfony/messenger": "^8.2",
-        "symfony/routing": "^8.2",
+        "symfony/routing": "^8.2.2",
         "symfony/yaml": "^8.2"
     },
     "conflict": {
@@ -91,7 +91,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.1.x-dev"
+            "dev-main": "0.2.x-dev"
         }
     }
 }
