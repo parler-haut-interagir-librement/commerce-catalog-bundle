@@ -25,9 +25,10 @@
         "doctrine/dbal": "^4.6",
         "doctrine/orm": "^3.8",
         "phil/barcode": "^0.1@dev || ^0.2@dev",
-        "phil/commerce-bundle": "^0.5.8@dev",
-        "phil/ddd-bundle": "^0.4.1@dev",
-        "phil/doctrine-behaviours": "^0.4@dev",
+        "phil/commerce-bundle": "^0.6@dev",
+        "phil/ddd": "^0.1@dev",
+        "phil/ddd-bundle": "^0.5@dev",
+        "phil/doctrine-behaviours": "^0.4.1@dev",
         "phil/locale-dimensions": "^0.1@dev",
         "phil/money": "^0.1@dev || ^0.2@dev",
         "phil/rules": "^0.1@dev",
@@ -42,7 +43,7 @@
     "require-dev": {
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/persistence": "^4.2",
-        "phil/commerce-logistics-bundle": "^0.5@dev",
+        "phil/commerce-logistics-bundle": "^0.6@dev",
         "phil/commerce-quick-order-bundle": "^0.1@dev",
         "phil/custom-fields": "^0.1@dev",
         "phil/custom-fields-bundle": "^0.1@dev",
@@ -50,7 +51,7 @@
         "phil/redirects-bundle": "^0.1.4@dev || ^0.2@dev",
         "phil/resource": "^0.1@dev",
         "phil/taxonomy-bundle": "^0.2@dev",
-        "phil/url": "^0.2@dev",
+        "phil/url": "^0.2@dev || ^0.3@dev",
         "phpunit/phpunit": "^13.4",
         "symfony/console": "^8.2",
         "symfony/event-dispatcher": "^8.2",
@@ -63,7 +64,10 @@
         "symfony/yaml": "^8.2"
     },
     "conflict": {
-        "phil/commerce-logistics-bundle": "<0.1.1"
+        "phil/commerce-logistics-bundle": "<0.1.1",
+        "symfony/http-foundation": "<8.2.2",
+        "symfony/http-kernel": "<8.2.2",
+        "symfony/routing": "<8.2.2"
     },
     "suggest": {
         "phil/commerce-logistics-bundle": "To read the cost of products, a composite's the sum of its parts', from the value of the stock (0.2 or later), and to ship only the physical products (0.4 or later)",
@@ -91,7 +95,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.2.x-dev"
+            "dev-main": "0.3.x-dev"
         }
     }
 }

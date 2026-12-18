@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=75284931e11b8da65ca37819b08b23e3e47fa87a284401cfa93624e24f8d636b -->
+<!-- phil-dev source-sha256=d2a17dc9392e3332372640c60623817bb7fe1832e00cf6e2ae03b3327c53665f -->
 # Installation
 
 ## Prérequis
@@ -8,7 +8,8 @@
 | PHP | 8.5 ou plus récent | Le plancher que le module déclare et sur lequel il est testé |
 | `ext-mbstring` | toute version | La longueur des noms et des valeurs d'attributs, en caractères |
 | `phil/commerce-bundle` | ^0.4@dev | Le noyau auquel le module se branche : `SellableResolver`, `UnitPriceResolver`, `SellableAvailability`, `OrderPurchased` |
-| `phil/ddd-bundle` | ^0.1@dev | `InvalidValue` et `DomainError` |
+| `phil/ddd` | ^0.1@dev | `InvalidValue` et `DomainError` |
+| `phil/ddd-bundle` | ^0.5@dev | Le vocabulaire commun des bundles qui ont une couche Domain |
 | `phil/doctrine-behaviours` | ^0.2@dev | Les traductions des noms des produits |
 | `phil/locale-dimensions` | ^0.1@dev | Les locales servies et leurs chaînes de repli |
 | `phil/money` | ^0.1@dev | Les prix de base, les prix des grilles et les règles de prix |
