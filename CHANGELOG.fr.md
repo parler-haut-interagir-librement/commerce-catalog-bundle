@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=ecd37611478ce5c4423928c9f1f6c82429e91e25f5cf0e5b734d4dd3c7e14310 -->
+<!-- phil-dev source-sha256=40a3e8452171b8e9f010fa34009a71e40a3fc57f6a7c33e200d29774919f7105 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,15 @@
 Tous les changements notables de `phil/commerce-catalog-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.1-alpha - 2026-12-22
+
+### Modifié
+
+- Les entités `CommunityCopyClaim` et `CommunityCopyFunding`, qui ne changent jamais une fois écrites, sont en lecture
+  seule pour l'ORM : il ne les compare plus à chaque enregistrement.
+- Un test tient une page de la liste des produits à son nombre de requêtes, afin qu'aucune requête ne s'ajoute pour
+  chaque ligne. Les dépendances de développement prennent `phil/dev-tools`, dont `QueryBudget` les compte.
 
 ## 0.3.0-alpha - 2026-12-18
 
