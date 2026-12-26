@@ -6,6 +6,18 @@ All notable changes to `phil/commerce-catalog-bundle` will be documented in this
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.3.2-alpha - 2026-12-26
+
+### Security
+
+- Refuses `phil/redirects-bundle` before 0.2.4-alpha, its latest security release, when installed; earlier versions
+  are no longer accepted.
+
+### Changed
+
+- Accepts `phil/commerce-bundle` 0.7, the minor version its main branch opens, as well as 0.6.
+- The development requirements name `phil/bench`, which runs the benchmarks.
+
 ## 0.3.1-alpha - 2026-12-22
 
 ### Changed
