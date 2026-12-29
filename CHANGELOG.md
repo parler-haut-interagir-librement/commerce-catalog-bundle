@@ -6,6 +6,40 @@ All notable changes to `phil/commerce-catalog-bundle` will be documented in this
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.0-alpha - 2026-12-29
+
+### Security
+
+- **Migration.** On MySQL and MariaDB, `ann` claims a community copy when `Ann` already has hers, and the order `a-1`
+  funds copies beside `A-1`: `BinaryKeysListener` gives `claimant` and `order_number` the `utf8mb4_bin` collation. See
+  [Upgrading to 0.4](doc/installation.md#upgrading-to-04).
+- A sale reserved on a sub-family now reserves its variants: only the product's own audience and its family's were read,
+  so that the variants of a reserved sub-family were listed, published in the product feeds and sold to everyone.
+  `ProductAccess`, `ReservedSales`, both listings and the feeds read the three. Nothing to change in the application.
+- Requires `phil/commerce-bundle` 0.8, and no longer accepts the versions before it, where MySQL and MariaDB took two
+  orders whose numbers differ by case for one. Run its migration on MySQL and MariaDB.
+- Refuses `phil/commerce-logistics-bundle` before 0.7: on MySQL and MariaDB, the reservations and shipments of the
+  order `A-1` were taken for those of `a-1`. Run its migration on MySQL and MariaDB.
+- Refuses `phil/commerce-quick-order-bundle` before 0.2: its paste and its scan found the products reserved to others
+  and put them in the cart.
+- Refuses `phil/commerce-promotions-bundle` before 0.4: on MySQL and MariaDB, the uses of a promotion by `Ann` counted
+  against `ann`. Run its migration on MySQL and MariaDB.
+
+### Changed
+
+- The development requirements take `phil/custom-fields` 0.2 and `phil/custom-fields-bundle` 0.2, the minor versions
+  their main branches open.
+- Accepts `phil/ddd-bundle` 0.6, the minor version its main branch opens, as well as 0.5.
+- Requires `phil/barcode` 0.2; 0.1 is no longer accepted.
+
+### Fixed
+
+- On MySQL, a variant is accepted under its sub-family whatever the order the server keeps the options in: it was
+  refused when two options of the first level came back reordered.
+- The schema.org data of a product that cannot be ordered says `OutOfStock`, as the merchant feed does: it said
+  `InStock`. `ProductSchema::of()` takes the channel's `offer`; without it, the product's own is read.
+- Two feeds of the same size published within one second have different `ETag`s: a reader kept the first.
+
 ## 0.3.2-alpha - 2026-12-26
 
 ### Security

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d2a17dc9392e3332372640c60623817bb7fe1832e00cf6e2ae03b3327c53665f -->
+<!-- phil-dev source-sha256=c8409f64337182211165f93aa579d0aa60b451ff62a200db22629ea6faa56fdf -->
 # Installation
 
 ## Prérequis
@@ -7,19 +7,21 @@
 |---|---|---|
 | PHP | 8.5 ou plus récent | Le plancher que le module déclare et sur lequel il est testé |
 | `ext-mbstring` | toute version | La longueur des noms et des valeurs d'attributs, en caractères |
-| `phil/commerce-bundle` | ^0.4@dev | Le noyau auquel le module se branche : `SellableResolver`, `UnitPriceResolver`, `SellableAvailability`, `OrderPurchased` |
+| `phil/barcode` | ^0.2@dev | Les EAN, UPC et ISBN d'un produit, vérifiés et lus comme un GTIN |
+| `phil/commerce-bundle` | ^0.8@dev | Le noyau auquel le module se branche : `SellableResolver`, `UnitPriceResolver`, `SellableAvailability`, `OrderPurchased` |
 | `phil/ddd` | ^0.1@dev | `InvalidValue` et `DomainError` |
-| `phil/ddd-bundle` | ^0.5@dev | Le vocabulaire commun des bundles qui ont une couche Domain |
-| `phil/doctrine-behaviours` | ^0.2@dev | Les traductions des noms des produits |
+| `phil/ddd-bundle` | ^0.5@dev ou ^0.6@dev | Le vocabulaire commun des bundles qui ont une couche Domain |
+| `phil/doctrine-behaviours` | ^0.4.1@dev | Les traductions des noms des produits |
 | `phil/locale-dimensions` | ^0.1@dev | Les locales servies et leurs chaînes de repli |
-| `phil/money` | ^0.1@dev | Les prix de base, les prix des grilles et les règles de prix |
-| `doctrine/orm` | ^3.7 | Les attributs de mappage des produits, des grilles de prix et des copies communautaires, et les adaptateurs des dépôts |
-| `doctrine/dbal` | ^4.5 | `PriceBookOrderMigration`, qui modifie la table des grilles de prix, et `DbalProductListing` |
+| `phil/money` | ^0.1@dev ou ^0.2@dev | Les prix de base, les prix des grilles et les règles de prix |
+| `phil/rules` | ^0.1@dev | Les conditions des règles de prix |
+| `doctrine/orm` | ^3.8 | Les attributs de mappage des produits, des grilles de prix et des copies communautaires, et les adaptateurs des dépôts |
+| `doctrine/dbal` | ^4.6 | `PriceBookOrderMigration`, qui modifie la table des grilles de prix, et `DbalProductListing` |
 | `psr/clock` | ^1.0 | Le moment auquel un flux lit les grilles de prix |
 | `psr/log` | ^3.0 | Les produits qu'un flux omet, et les flux publiés |
-| `symfony/polyfill-php86` | ^1.37 | `\SortDirection` sur PHP 8.5, pour les dépôts et les listes |
+| `symfony/polyfill-php86` | ^1.43 | `\SortDirection` sur PHP 8.5, pour les dépôts et les listes |
 | `symfony/dependency-injection`, `symfony/config` | ^8.2 | La classe du bundle est un `AbstractBundle` avec un arbre de configuration ; `BeforeAfterSorter` classe les grilles de prix |
-| `symfony/translation-contracts` | ^3.6 | La locale de la requête, lue depuis le traducteur, et la description d'une copie communautaire |
+| `symfony/translation-contracts` | ^3.8 | La locale de la requête, lue depuis le traducteur, et la description d'une copie communautaire |
 
 `phil/taxonomy-bundle` est suggéré : avec sa taxonomie enregistrée, les produits sont classés dans ses catégories et
 ses étiquettes. `phil/product-feeds` est suggéré : avec lui, le catalogue est publié comme fichiers de flux ;
@@ -70,3 +72,36 @@ que les traductions gardent une rangée par produit et par locale.
 
 Chaque service du module lit un dépôt. Avec DoctrineBundle, le module les enregistre avec ses adaptateurs Doctrine ;
 sans lui, il n'enregistre rien, et l'application déclare les services avec ses propres adaptateurs.
+
+## Mise à niveau vers la 0.4
+
+Sur MySQL et MariaDB, ces colonnes prennent la collation `utf8mb4_bin`, comme les numéros de commande et les clients
+de `phil/commerce-bundle` 0.8 :
+
+| Table | Colonnes |
+|---|---|
+| `phil_commerce_catalog_community_copy_claim` | `claimant` |
+| `phil_commerce_catalog_community_copy_funding` | `order_number` |
+
+`doctrine:migrations:diff` écrit une seule migration pour ce module et `phil/commerce-bundle` ; exécutez-la avec
+`doctrine:migrations:migrate`. Chaque ligne est gardée. Le serveur réécrit les tables et retient les écritures pendant
+ce temps : choisissez un moment calme pour les grandes. Sur PostgreSQL et SQLite, le diff est vide.
+
+L'ancienne collation prenait `a-1` pour `A-1` : une ligne écrite sous une autre casse que sa commande était trouvée
+avec elle, et ne l'est plus après la migration. Listez ces lignes **avant** la migration, et écrivez-y le numéro exact
+de la commande. Rien de listé, rien à faire :
+
+```sql
+SELECT 'phil_commerce_catalog_community_copy_funding.order_number' AS source, o.number, x.order_number FROM phil_commerce_order o
+    JOIN phil_commerce_catalog_community_copy_funding x ON x.order_number = o.number AND CAST(x.order_number AS BINARY) <> CAST(o.number AS BINARY);
+```
+
+Elle prenait aussi `ann` pour `Ann`. Si l'application écrivait la même personne de deux façons, ce qui est à elle se
+sépare après la migration : listez ces personnes **avant**, et écrivez l'identifiant que l'application emploie
+aujourd'hui. Pour deux personnes différentes, rien à faire :
+
+```sql
+SELECT p.person, GROUP_CONCAT(DISTINCT CONVERT(p.person USING utf8mb4) COLLATE utf8mb4_bin) AS spellings FROM (
+    SELECT claimant AS person FROM phil_commerce_catalog_community_copy_claim WHERE claimant IS NOT NULL
+) p GROUP BY p.person HAVING COUNT(DISTINCT CONVERT(p.person USING utf8mb4) COLLATE utf8mb4_bin) > 1;
+```

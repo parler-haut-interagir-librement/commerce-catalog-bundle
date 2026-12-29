@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=b4817e975fb6119db31c3a242cb12d052f363d0a66107dc1906818b38f77386b -->
+<!-- phil-dev source-sha256=8fd68c08d6c194022963b0c9c0be56e4256ba854d2c3030a48d96ff13a4dd99c -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,41 @@
 Tous les changements notables de `phil/commerce-catalog-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.4.0-alpha - 2026-12-29
+
+### Sécurité
+
+- **Migration.** Sur MySQL et MariaDB, `ann` demande un exemplaire communautaire même si `Ann` a déjà le sien, et la
+  commande `a-1` finance des exemplaires à côté de `A-1` : `BinaryKeysListener` donne à `claimant` et à `order_number`
+  la collation `utf8mb4_bin`. Voir [Mise à niveau vers la 0.4](doc/fr/installation.md#mise-à-niveau-vers-la-04).
+- Une vente réservée sur une sous-famille réserve maintenant ses variantes : seules l'audience du produit et celle de sa
+  famille étaient lues, si bien que les variantes d'une sous-famille réservée étaient listées, publiées dans les flux de
+  produits et vendues à tout le monde. `ProductAccess`, `ReservedSales`, les deux listes et les flux lisent les trois.
+  Rien à changer dans l'application.
+- Demande `phil/commerce-bundle` 0.8, et n'accepte plus les versions antérieures, où MySQL et MariaDB prenaient l'une pour
+  l'autre deux commandes dont les numéros diffèrent par la casse. Exécutez sa migration sur MySQL et MariaDB.
+- Refuse `phil/commerce-logistics-bundle` avant la 0.7 : sur MySQL et MariaDB, les réservations et les envois de la
+  commande `A-1` étaient pris pour ceux de `a-1`. Exécutez sa migration sur MySQL et MariaDB.
+- Refuse `phil/commerce-quick-order-bundle` avant la 0.2 : son collage et sa lecture trouvaient les produits réservés à
+  d'autres et les mettaient au panier.
+- Refuse `phil/commerce-promotions-bundle` avant la 0.4 : sur MySQL et MariaDB, les utilisations d'une promotion par
+  `Ann` comptaient contre `ann`. Exécutez sa migration sur MySQL et MariaDB.
+
+### Modifié
+
+- Les dépendances de développement prennent `phil/custom-fields` 0.2 et `phil/custom-fields-bundle` 0.2, les versions
+  mineures qu'ouvrent leurs branches principales.
+- Accepte `phil/ddd-bundle` 0.6, la version mineure qu'ouvre sa branche principale, ainsi que 0.5.
+- Exige `phil/barcode` 0.2 ; la 0.1 n'est plus acceptée.
+
+### Corrigé
+
+- Sous MySQL, une variante est acceptée dans sa sous-famille quel que soit l'ordre dans lequel le serveur garde les
+  options : elle était refusée quand deux options du premier niveau revenaient dans un autre ordre.
+- Les données schema.org d'un produit qu'on ne peut pas commander disent `OutOfStock`, comme le flux marchand : elles
+  disaient `InStock`. `ProductSchema::of()` prend l'offre du canal dans `offer` ; sans elle, celle du produit est lue.
+- Deux flux de même taille publiés dans la même seconde ont des `ETag` différents : un lecteur gardait le premier.
 
 ## 0.3.2-alpha - 2026-12-26
 

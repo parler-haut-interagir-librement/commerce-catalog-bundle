@@ -439,6 +439,56 @@ abstract class ProductListingTestCase extends TestCase
         self::assertFalse($this->listing->page('web', 'B', 1)->products[0]->reserved);
     }
 
+    public function testAReservedSubFamilyReservesItsVariants(): void
+    {
+        $tee = $this->product('X-TEE', [], 'T-shirt');
+        $tee->defineAxes(['colour', 'size'], ['colour']);
+
+        $black = Product::subFamily($tee, 'X-TEE-BLACK', ['colour' => 'black']);
+        $medium = Product::variant($tee, 'X-TEE-BLACK-M', ['colour' => 'black', 'size' => 'M'], subFamily: $black);
+        $black->reserveFor(Audience::of(['club']));
+
+        foreach ([$tee, $black, $medium] as $product) {
+            $this->entityManager->persist($product);
+        }
+
+        $this->entityManager->flush();
+
+        self::assertSame(['X-TEE'], $this->skus($this->listing->page(null, 'SHIRT-S', 20)));
+
+        $member = $this->listing->pageFor(Shopper::of(null, ['club']), null, 'SHIRT-S', 20);
+        self::assertSame(['X-TEE', 'X-TEE-BLACK-M'], $this->skus($member));
+        self::assertSame([false, true], array_map(static fn (ListedProduct $product): bool => $product->reserved, $member->products));
+
+        $black->reserveFor(Audience::of(['club'], announced: true));
+        $this->entityManager->flush();
+        self::assertEquals([Offer::full(), Offer::of(Visibility::Listed, false)], $this->offers($this->listing->page(null, 'SHIRT-S', 20)));
+
+        // The table holds an audience this version no longer reads.
+        $this->store('X-TEE-BLACK', 'audience', '{"groups":"club"}');
+        self::assertSame(['X-TEE'], $this->skus($this->listing->pageFor(Shopper::of(null, ['club']), null, 'SHIRT-S', 20)));
+    }
+
+    /**
+     * MySQL keeps the keys of a JSON object by length, then by bytes, not in the order they were written.
+     */
+    public function testAStoredSubFamilyTakesAVariant(): void
+    {
+        $tee = $this->product('X-TEE', [], 'T-shirt');
+        $tee->defineAxes(['material', 'colour', 'size'], ['material', 'colour']);
+
+        $this->entityManager->persist($tee);
+        $this->entityManager->persist(Product::subFamily($tee, 'X-TEE-WOOL', ['material' => 'wool', 'colour' => 'red']));
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $stored = $this->entityManager->find(Product::class, 'X-TEE');
+        $wool = $this->entityManager->find(Product::class, 'X-TEE-WOOL');
+        self::assertNotNull($stored);
+
+        self::assertSame('X-TEE-WOOL', Product::variant($stored, 'X-TEE-WOOL-M', ['material' => 'wool', 'colour' => 'red', 'size' => 'M'], subFamily: $wool)->parentSku());
+    }
+
     public function testAReservedProductWhoseAudienceIsUnreadableIsListedToNobody(): void
     {
         $this->store('A-DICE', 'audience', '{"groups":"club"}');
