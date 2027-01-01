@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=8fd68c08d6c194022963b0c9c0be56e4256ba854d2c3030a48d96ff13a4dd99c -->
+<!-- phil-dev source-sha256=e7ff4f6be3c0525bfd79dc9a16e83634e271ddb07d21eb8a984df3b6636f6ab0 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,22 @@
 Tous les changements notables de `phil/commerce-catalog-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.4.1-alpha - 2027-01-01
+
+### Modifié
+
+- Accepte `phil/doctrine-behaviours` 0.5, la version mineure qu'ouvre sa branche principale, en plus de 0.4.
+- Accepte `phil/ddd-bundle` 0.7, la version mineure qu'ouvre sa branche principale, ainsi que 0.5 et 0.6.
+- Accepte `phil/commerce-bundle` 0.9, la version mineure qu'ouvre sa branche principale, ainsi que 0.8.
+- Les dépendances de développement acceptent `phil/commerce-quick-order-bundle` 0.3, la version mineure qu'ouvre sa
+  branche principale, ainsi que 0.2.
+
+### Corrigé
+
+- Le nom d'une liste de prix de plus de 255 caractères est refusé à sa création, comme un groupe de clients ou un canal
+  de plus de 64 : ils atteignaient la colonne, que la base refusait par une erreur, ou que MySQL coupait sans rien dire
+  hors de son mode strict.
 
 ## 0.4.0-alpha - 2026-12-29
 

@@ -6,6 +6,22 @@ All notable changes to `phil/commerce-catalog-bundle` will be documented in this
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.1-alpha - 2027-01-01
+
+### Changed
+
+- Accepts `phil/doctrine-behaviours` 0.5, the minor version its main branch opens, as well as 0.4.
+- Accepts `phil/ddd-bundle` 0.7, the minor version its main branch opens, as well as 0.5 and 0.6.
+- Accepts `phil/commerce-bundle` 0.9, the minor version its main branch opens, as well as 0.8.
+- The development requirements accept `phil/commerce-quick-order-bundle` 0.3, the minor version its main branch opens,
+  as well as 0.2.
+
+### Fixed
+
+- A price book's name longer than 255 characters is refused when the book is created, as is a customer group or a
+  channel longer than 64: they reached the column, which the database refused with an error, or MySQL cut without a sign
+  outside its strict mode.
+
 ## 0.4.0-alpha - 2026-12-29
 
 ### Security
